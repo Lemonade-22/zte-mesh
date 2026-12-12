@@ -257,15 +257,16 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          # 只收本仓库的四个包。bin/packages 里还有编依赖时带出来的一堆 apk
-          # （ucode-*、zlib、libffi……），全收会让 artifact 变成半个 feed。
-          echo '--- every apk in the SDK output ---'
-          find "$RUNNER_TEMP/sdk/bin/packages" -name '*.apk' | sort
-          find "$RUNNER_TEMP/sdk/bin/packages" -name '*.apk' \
+          # 只收本仓库的 3 个包。bin/packages 里那些 ucode-*、zlib、libffi、
+          # iproute2 全家都是编依赖时的副产物，只统计不收集。
+          # arch: all 的 zte-mesh 本体落在 bin/targets/<target>/packages/，
+          # 不在 bin/packages/ 下，两处都要扫。
+          total=$(find "$RUNNER_TEMP/sdk/bin/packages" "$RUNNER_TEMP/sdk/bin/targets" -name '*.apk' | wc -l)
+          find "$RUNNER_TEMP/sdk/bin/packages" "$RUNNER_TEMP/sdk/bin/targets" -name '*.apk' \
             \( -name 'zte-mesh-*.apk' -o -name 'luci-app-zte-mesh-*.apk' \) \
             -exec cp -v {} dist/ \;
-          echo '--- collected ---'
-          ls -l dist/ || true
+          echo "SDK 一共产出 $total 个 apk，属于本仓库的收进 dist/"
+          ls -l dist/
           # 三个包：base（arch:all）+ 本架构 launcher + luci 应用（内含中文 lmo）
           [ "$(ls dist/*.apk 2>/dev/null | wc -l)" -eq 3 ] || {
             echo "::error::expected 3 packages in dist, got $(ls dist/*.apk 2>/dev/null | wc -l)"
