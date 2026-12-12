@@ -61,9 +61,20 @@ function lookupAddress(hints, mac) {
 	return null;
 }
 
-function badge(text, cls) {
-	return E('span', { 'class': 'ifacebadge', 'style': cls ? 'background:' + cls : null }, text);
+/* Status pill from the theme's own design system: .label plus a variant, never an
+ * inline colour. Inline hex does not follow the theme variables (--ok/--warn/--err),
+ * so it stays the same shade in dark mode and ignores the theme entirely. */
+function badge(text, variant) {
+	return E('span', { 'class': 'zte-mesh-badge' + (variant ? ' is-' + variant : '') }, text);
 }
+
+/* The theme ships .label with .success/.warning/.notice but no error variant. This one
+ * extra stylesheet adds it from the theme's own variables; nothing here is a hard colour. */
+if (typeof document !== 'undefined' && !document.querySelector('link[data-zte-mesh-css]'))
+	document.head.appendChild(E('link', {
+		'rel': 'stylesheet', 'data-zte-mesh-css': '',
+		'href': '/luci-static/resources/view/network/zte-mesh.css?v=3'
+	}));
 
 /*
  * A table section whose edit dialog says why it does not close. LuCI saves the
@@ -106,8 +117,8 @@ return view.extend({
 
 		function row(label, value) {
 			rows.push(E('div', { 'class': 'tr' }, [
-				E('div', { 'class': 'td left', 'width': '33%' }, label),
-				E('div', { 'class': 'td left' }, value)
+				E('div', { 'class': 'td' }, label),
+				E('div', { 'class': 'td' }, value)
 			]));
 		}
 
@@ -120,8 +131,8 @@ return view.extend({
 		var local = info.role === 'main';   /* controller that also puts the profile on the air (rpcd reports "auto" as this) */
 		var running = info.running && state && state.running && !stale;
 		row(child ? _('Child router') : local ? _('Main router') : _('Controller'), running
-			? badge(_('Running'), '#46a546')
-			: badge(info.running ? _('Starting or stalled') : _('Stopped'), '#b94a48'));
+			? badge(_('Running'), 'ok')
+			: badge(info.running ? _('Starting or stalled') : _('Stopped'), 'err'));
 		if (child)
 			row(_('Device role'), _('Child router, managed by the controller'));
 		else if (!local)
@@ -134,8 +145,8 @@ return view.extend({
 					? _('On (ZTE enhanced)') : _('Off (ZTE compatible)'));
 				row(_('Wi-Fi updates sent'), String(state.config_applied));
 			}
-			row(_('Wired port'), info.attached ? badge(_('Attached to the LAN bridge'), '#46a546')
-			                                   : badge(_('Not attached'), '#b94a48'));
+			row(_('Wired port'), info.attached ? badge(_('Attached to the LAN bridge'), 'ok')
+			                                   : badge(_('Not attached'), 'err'));
 		}
 
 		/* Both roles that put a profile into /etc/config/wireless report it: a child gets the profile from the
@@ -144,7 +155,7 @@ return view.extend({
 		if ((child || local) && info.sync) {
 			var sy = info.sync, syAge = sy.epoch > 0 ? Math.max(0, Math.round(Date.now() / 1000 - sy.epoch)) : -1;
 			row(_('Wi-Fi synchronisation'), [
-				sy.result === 'ok' ? badge(_('Applied'), '#46a546') : badge(_('Failed'), '#b94a48'),
+				sy.result === 'ok' ? badge(_('Applied'), 'ok') : badge(_('Failed'), 'err'),
 				syAge >= 0 ? ' ' + _('%d s ago').format(syAge) : '',
 				sy.bands ? ' · ' + sy.bands : '',
 				sy.message ? ' · ' + sy.message : ''
@@ -152,13 +163,16 @@ return view.extend({
 		}
 
 		if (state && state.config_error)
-			row(_('Last configuration problem'), E('span', { 'style': 'color:#b94a48' }, state.config_error));
+			row(_('Last configuration problem'), E('span', { 'class': 'zte-mesh-error' }, state.config_error));
 		if (state && state.restart_required)
 			row(_('Pending'), _('A setting changed that the controller reads only at start; restart the controller to apply it.'));
 		if (stale && info.running)
 			row(_('Report'), _('No fresh status for %d s').format(info.age));
 
-		return E('div', { 'class': 'table' }, rows);
+		/* The table is the section's own child, not wrapped in an extra div: that is the shape the
+		 * themes style (`.cbi-section > .table:last-child`), so the card closes the table itself and
+		 * no per-theme margin fix is needed. */
+		return E('div', { 'class': 'table', 'id': 'zte-mesh-status' }, rows);
 	},
 
 	/* Restart and LED buttons of one child router (ZTE routers only; the controller tunnels them to the router). */
@@ -240,7 +254,7 @@ return view.extend({
 				E('td', { 'class': 'td' }, node.zte ? 'ZTE' : _('Standard')),
 				E('td', { 'class': 'td' }, node.light === 1 ? _('On') : (node.light === 0 ? _('Off') : '-')),
 				E('td', { 'class': 'td' }, (node.online && node.stations >= 0) ? String(node.stations) : '-'),
-				E('td', { 'class': 'td' }, node.online ? badge(_('Online'), '#46a546') : badge(_('Offline'), '#999')),
+				E('td', { 'class': 'td' }, badge(node.online ? _('Online') : _('Offline'), node.online ? 'ok' : '')),
 				E('td', { 'class': 'td' }, (node.online && node.zte) ? self.renderNodeActions(node, title) : '-')
 			]));
 		});
@@ -256,13 +270,16 @@ return view.extend({
 
 	render: function(data) {
 		var info = data[0], hints = data[1];
-		var statusBox = E('div', { 'id': 'zte-mesh-status' }, this.renderStatus(info));
+		var statusBox = this.renderStatus(info);
 		var nodesBox = E('div', { 'id': 'zte-mesh-nodes' }, this.renderNodes(info, hints));
 		var self = this;
 
 		poll.add(function() {
 			return Promise.all([ callStatus(), network.getHostHints() ]).then(function(res) {
-				dom.content(statusBox, self.renderStatus(res[0]));
+				var fresh = self.renderStatus(res[0]);
+				if (statusBox.parentNode)
+					statusBox.parentNode.replaceChild(fresh, statusBox);
+				statusBox = fresh;
 				dom.content(nodesBox, self.renderNodes(res[0], res[1]));
 			});
 		}, 5);
@@ -647,11 +664,12 @@ return view.extend({
 		}, _('Restart controller'));
 
 		return m.render().then(function(formNode) {
+			/* .cbi-page-actions is a page-level floating command bar (position:sticky, width:fit-content,
+			 * its own border and shadow), not a section child. Nested inside the section it also stopped the
+			 * status .table from being :last-child, so the theme's bottom-margin compensation did not apply
+			 * and the section ended with a band of empty space and no closing rule. Keep the bar outside. */
 			var sections = [
-				E('div', { 'class': 'cbi-section' }, [
-					E('h3', _('Status')), statusBox,
-					E('div', { 'class': 'cbi-page-actions', 'style': 'text-align:left' }, restart)
-				])
+				E('div', { 'class': 'cbi-section' }, [ E('h3', _('Status')), statusBox ])
 			];
 
 			/* dom.create() calls itself on every element of an array and takes html.charCodeAt(0) on what it
@@ -662,7 +680,7 @@ return view.extend({
 				sections.push(E('div', { 'class': 'cbi-section' }, [ E('h3', _('Child routers')), nodesBox ]));
 
 			sections.push(formNode);
-			return E(sections);
+			return E([].concat(sections, [ E('div', { 'class': 'cbi-page-actions' }, restart) ]));
 		});
 	}
 });

@@ -1,0 +1,39 @@
+/* zte-mesh status pill.
+ *
+ * Three themes have to render this the same way:
+ *   vantage  — .label + .success/.warning, colours from --ok/--warn/--err
+ *   argon    — .label exists, no variant classes, no --err
+ *   footstrap— no .label at all, colours named --fs-danger/--fs-warn
+ * So the pill carries its own class and resolves every colour through the
+ * variable the current theme actually defines, with a readable fallback.
+ * The values mirror vantage's .label so it still looks native there. */
+.zte-mesh-badge {
+	display: inline-flex; align-items: center; justify-content: center;
+	height: 22px; padding: 0 8px;
+	border: 1px solid var(--line-2, #cfcfcf); border-radius: var(--r-sm, 4px);
+	background: var(--s2, rgba(0, 0, 0, .04)); color: var(--text-3, #666);
+	font-size: var(--fs-micro, 12px); font-weight: 600; line-height: 1;
+	letter-spacing: .06em; text-transform: uppercase; white-space: nowrap;
+}
+
+.zte-mesh-badge.is-ok {
+	color: var(--ok, var(--fs-success, #0b7f6c));
+	border-color: var(--ok, var(--fs-success, #0b7f6c));
+	background: var(--ok-soft, rgba(11, 127, 108, .12));
+}
+
+.zte-mesh-badge.is-warn {
+	color: var(--warn, var(--fs-warn, #d68a00));
+	border-color: var(--warn, var(--fs-warn, #d68a00));
+	background: var(--warn-soft, rgba(214, 138, 0, .15));
+}
+
+.zte-mesh-badge.is-err {
+	color: var(--err, var(--fs-danger, #c42b2b));
+	border-color: var(--err, var(--fs-danger, #c42b2b));
+	background: var(--err-soft, rgba(196, 43, 43, .11));
+}
+
+.zte-mesh-error {
+	color: var(--err, var(--fs-danger, #c42b2b));
+}
