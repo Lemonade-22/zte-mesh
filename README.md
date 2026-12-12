@@ -76,21 +76,17 @@ apk info -e ip-full kmod-veth kmod-sched-core
 lsmod | grep -w veth
 ```
 
-### 2.3 翻译：只出中文
+### 2.3 中文：内置，不编译翻译包
 
-`openwrt/luci-app-zte-mesh/po/` 下只有 `zh_Hans/zte-mesh.po`，构建时只选：
+不要选任何 `CONFIG_LUCI_LANG_*`。选中语言只会额外生成一个
+`luci-i18n-zte-mesh-zh-cn` 附加包，而这里不需要它：
 
-```
-CONFIG_LUCI_LANG_zh_Hans=y
-```
+- 翻译早就编好成 `zte-mesh.zh-cn.lmo`，放在
+  `openwrt/luci-app-zte-mesh/root/usr/lib/lua/luci/i18n/` 里，随主包一起装；
+- `root/etc/uci-defaults/90_luci-app-zte-mesh-lang` 首次启动把
+  `luci.main.lang` 设成 `zh_cn`（已经被人改过就不覆盖）。
 
-因此只会产出 `luci-i18n-zte-mesh-zh-cn` 一个翻译包，不会有其它语言。
-要让界面默认中文，装完后：
-
-```sh
-uci set luci.main.lang='zh_cn'
-uci commit luci
-```
+所以产物只有**三个**包，界面语言默认就是中文。
 
 ### 2.4 x86_64 的特殊要求：自带 ARM 模拟器
 
@@ -117,7 +113,7 @@ ssh root@<设备> chmod 755 /usr/lib/zte-mesh/root/qemu-arm-static
 所以按名字 `apk add zte-mesh` 是下不动的，只能本地文件安装：
 
 ```sh
-scp zte-mesh-*.apk zte-mesh-launcher-*.apk luci-app-zte-mesh-*.apk luci-i18n-zte-mesh-zh-cn-*.apk root@<设备>:/tmp/
+scp zte-mesh-*.apk zte-mesh-launcher-*.apk luci-app-zte-mesh-*.apk root@<设备>:/tmp/
 ```
 
 安装顺序（`zte-mesh` 提供运行环境和 init，launcher 提供二进制，luci 只提供界面）：
@@ -127,7 +123,6 @@ ssh root@<设备> '
   apk add --allow-untrusted /tmp/zte-mesh-*.apk
   apk add --allow-untrusted /tmp/zte-mesh-launcher-*.apk
   apk add --allow-untrusted /tmp/luci-app-zte-mesh-*.apk
-  apk add --allow-untrusted /tmp/luci-i18n-zte-mesh-zh-cn-*.apk
 '
 ```
 
@@ -184,7 +179,7 @@ echo "src-link zte_mesh /path/to/zte-mesh/openwrt" >> feeds.conf.default
 CONFIG_PACKAGE_zte-mesh=m
 CONFIG_PACKAGE_zte-mesh-launcher-a53=m      # 或 -aarch64 / -x86
 CONFIG_PACKAGE_luci-app-zte-mesh=m
-CONFIG_LUCI_LANG_zh_Hans=y
+# 不要选 CONFIG_LUCI_LANG_*：中文 lmo 已经在 luci-app 包内
 
 make defconfig
 make package/feeds/zte_mesh/zte-mesh/compile \
@@ -200,8 +195,7 @@ make package/feeds/zte_mesh/zte-mesh/compile \
 | `zte-mesh-launcher-a53-0.1.0-r1.apk` | aarch64_cortex-a53 |
 | `zte-mesh-launcher-aarch64-0.1.0-r1.apk` | aarch64_generic |
 | `zte-mesh-launcher-x86-0.1.0-r1.apk` | x86_64 |
-| `luci-app-zte-mesh-0.1.0-r7.apk` | all |
-| `luci-i18n-zte-mesh-zh-cn-*.apk` | all |
+| `luci-app-zte-mesh-0.1.0-r7.apk` | all（内含 `zte-mesh.zh-cn.lmo`） |
 
 ---
 
@@ -211,7 +205,7 @@ make package/feeds/zte_mesh/zte-mesh/compile \
 | --- | --- |
 | launcher 拆成三个包 | 上游只有一个 `zte-mesh-launcher`，`PKGARCH` 写死 `aarch64_cortex-a53`；拆成 `-a53` / `-aarch64` / `-x86`，并去掉 `@(TARGET_zte\|\|TARGET_qualcommax)` 这个构建期门控 |
 | LuCI 状态表重画 | 表格直接挂 `.cbi-section`、标签格用 `.td`（不是 `.th`）、状态胶囊改用自有类 + 主题变量回退，去掉内联十六进制 |
-| 中文翻译 | 只保留 `zh_Hans`，只产出 `luci-i18n-zte-mesh-zh-cn` |
+| 中文内置 | `lmo` 装进 `luci-app` 主包，`uci-defaults` 把默认语言设为 `zh_cn`；不编译 `luci-i18n-*` |
 | 多架构 CI | `.github/workflows/build-apk.yml`，arch 下拉 `all` / `x86` / `a53` / `aarch64` |
 
 ---

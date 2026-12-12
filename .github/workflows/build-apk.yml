@@ -202,11 +202,12 @@ jobs:
           set -euo pipefail
           # 不依赖 SDK 自带的 .config（有的版本只有 config.buildinfo），目标自己写
           printf '%b\n' "$TCONF" > .config
+          # 不选任何 CONFIG_LUCI_LANG_*：中文翻译已经编成 lmo 放进 luci-app 包内，
+          # 选中语言只会额外生成一个 luci-i18n-* 附加包。
           {
             echo "CONFIG_PACKAGE_zte-mesh=m"
             echo "CONFIG_PACKAGE_${LAUNCHER}=m"
             echo "CONFIG_PACKAGE_luci-app-zte-mesh=m"
-            echo "CONFIG_LUCI_LANG_zh_Hans=y"
           } >> .config
           make defconfig
 
@@ -257,11 +258,16 @@ jobs:
             -exec cp -v {} dist/ \;
           echo '--- collected ---'
           ls -l dist/ || true
-          # 四个包缺一不可：base（arch:all）+ 本架构 launcher + luci 应用 + 中文翻译
-          [ "$(ls dist/*.apk 2>/dev/null | wc -l)" -eq 4 ] || {
-            echo "::error::expected 4 packages in dist, got $(ls dist/*.apk 2>/dev/null | wc -l)"
+          # 三个包：base（arch:all）+ 本架构 launcher + luci 应用（内含中文 lmo）
+          [ "$(ls dist/*.apk 2>/dev/null | wc -l)" -eq 3 ] || {
+            echo "::error::expected 3 packages in dist, got $(ls dist/*.apk 2>/dev/null | wc -l)"
             exit 1
           }
+          if ls dist/ | grep -q '^luci-i18n-'; then
+            echo "::error::translation package must not be built (Chinese ships inside the app)"
+            ls dist/ | grep '^luci-i18n-'
+            exit 1
+          fi
 
           # apk v3 是 tar，但元数据成员名不保证是 ./.PKGINFO：先列成员再取，
           # 取不到就返回空而不是让 set -e 把整步打死。
@@ -299,10 +305,6 @@ jobs:
             esac
           done
           [ "$fail" -eq 0 ] || exit 1
-
-          i18n=$(ls dist/ | grep -c '^luci-i18n-' || true)
-          echo "translation packages: $i18n (must be 1)"
-          [ "$i18n" -eq 1 ] || { echo "::error::expected exactly one translation package"; exit 1; }
 
           ( cd dist && sha256sum *.apk > sha256sums.txt && cat sha256sums.txt )
 

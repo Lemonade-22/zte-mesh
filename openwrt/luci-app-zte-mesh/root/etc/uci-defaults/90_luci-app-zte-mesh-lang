@@ -1,0 +1,8 @@
+#!/bin/sh
+# 中文是默认界面语言：本包自带 zte-mesh.zh-cn.lmo，不依赖 luci-i18n-* 翻译包。
+# 用户改过语言就不覆盖。
+[ "$(uci -q get luci.main.lang)" = "zh_cn" ] || {
+	uci set luci.main.lang='zh_cn'
+	uci commit luci
+}
+exit 0
