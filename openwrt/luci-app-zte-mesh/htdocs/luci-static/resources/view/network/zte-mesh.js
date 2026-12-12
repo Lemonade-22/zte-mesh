@@ -464,26 +464,48 @@ return view.extend({
 		o.default = '1';
 		o.description = _('Move capable devices to the better band (factory default: on while both bands share a name). The factory turns this off together with the dual-band switch; here it is a separate choice.');
 
+		/* 这四个阈值是"成对"的：zte-mesh.init:468-479 只接受"两段都填"或"两段都不填"，
+		 * 只填一段会让整个服务拒绝启动，日志写 "must both be set, -110..-30 (dBm); not starting"。
+		 * 那是一条要 SSH 进去才救得回来的故障，所以在保存前就拦住。
+		 * 注意这里只做"成对"校验；范围由 datatype 的 range(-110,-30) 负责。 */
+		var paired = function(partner) {
+			return function(section_id, value) {
+				var other = this.map.lookupOption(partner, section_id);
+				var ov = (other && other.length) ? other[0].formvalue(section_id) : null;
+				var has = (value != null && value !== '');
+				var has_other = (ov != null && ov !== '');
+
+				if (has != has_other)
+					return _('Fill in both bands or clear both: a half-filled pair makes the service refuse to start.');
+
+				return true;
+			};
+		};
+
 		o = s.taboption('policy', form.Value, 'band_steer_rssi_24g', _('Band steering threshold, 2.4 GHz (dBm)'));
 		o.datatype = 'range(-110,-30)';
 		o.default = '-60';
 		o.optional = true;
+		o.validate = paired('band_steer_rssi_5g');
 		o.description = _('-110 to -30 dBm, factory default -60. The controller\'s own decision threshold; set both bands or neither.');
 		o = s.taboption('policy', form.Value, 'band_steer_rssi_5g', _('Band steering threshold, 5 GHz (dBm)'));
 		o.datatype = 'range(-110,-30)';
 		o.default = '-110';
 		o.optional = true;
+		o.validate = paired('band_steer_rssi_24g');
 		o.description = _('-110 to -30 dBm, factory default -110. Set both bands or neither.');
 
 		o = s.taboption('policy', form.Value, 'roam_rssi_24g', _('Roaming threshold, 2.4 GHz (dBm)'));
 		o.datatype = 'range(-110,-30)';
 		o.default = '-60';
 		o.optional = true;
-		o.description = _('-110 to -30 dBm, factory default -60 (the factory page allows -110 to -40). A device weaker than this is moved to a better router. Sent to the child routers; some models, the Z506 among them, ignore it. Set both bands or neither.');
+		o.validate = paired('roam_rssi_5g');
+		o.description = _('-110 to -30 dBm, factory default -60. A device weaker than this is moved to a better router. Sent to the child routers; some models, the Z506 among them, ignore it. Set both bands or neither.');
 		o = s.taboption('policy', form.Value, 'roam_rssi_5g', _('Roaming threshold, 5 GHz (dBm)'));
 		o.datatype = 'range(-110,-30)';
 		o.default = '-70';
 		o.optional = true;
+		o.validate = paired('roam_rssi_24g');
 		o.description = _('-110 to -30 dBm, factory default -70. Set both bands or neither.');
 
 		o = s.taboption('policy', form.Flag, 'roam_force', _('Force roaming on weak signal'));
