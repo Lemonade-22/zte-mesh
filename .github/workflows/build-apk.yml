@@ -247,20 +247,37 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          find "$RUNNER_TEMP/sdk/bin/packages" -name '*.apk' -exec cp -v {} dist/ \;
-          [ "$(ls dist/*.apk | wc -l)" -gt 0 ] || { echo "::error::no apk produced"; exit 1; }
+          # 只收本仓库的四个包。bin/packages 里还有编依赖时带出来的一堆 apk
+          # （ucode-*、zlib、libffi……），全收会让 artifact 变成半个 feed。
+          find "$RUNNER_TEMP/sdk/bin/packages" -name '*.apk' \
+            \( -name 'zte-mesh-[0-9]*.apk' -o -name 'zte-mesh-launcher-*.apk' \
+               -o -name 'luci-app-zte-mesh-*.apk' -o -name 'luci-i18n-zte-mesh-*.apk' \) \
+            -exec cp -v {} dist/ \;
+          [ "$(ls dist/*.apk 2>/dev/null | wc -l)" -gt 0 ] || { echo "::error::no apk produced"; exit 1; }
+
+          # apk v3 是 tar，但元数据成员名不保证是 ./.PKGINFO：先列成员再取，
+          # 取不到就返回空而不是让 set -e 把整步打死。
+          pkginfo() {
+            _f="$1"; _k="$2"
+            _m=$(tar -tf "$_f" 2>/dev/null | grep -m1 -E '(^|/)\.?PKGINFO$' || true)
+            [ -n "$_m" ] || return 0
+            tar -xOf "$_f" "$_m" 2>/dev/null | sed -n "s/^${_k} *= *//p" | head -1 || true
+          }
 
           echo '--- .PKGINFO ---'
           for f in dist/*.apk; do
             echo "== $(basename "$f")"
-            tar -xOf "$f" .PKGINFO 2>/dev/null | grep -E '^(name|version|arch|depend) *=' || true
+            for k in name version arch depend; do
+              v=$(pkginfo "$f" "$k")
+              [ -n "$v" ] && echo "   $k = $v"
+            done
           done
 
           echo '--- assertions ---'
           fail=0
           for f in dist/*.apk; do
-            name=$(tar -xOf "$f" .PKGINFO 2>/dev/null | sed -n 's/^name *= *//p' | head -1)
-            arch=$(tar -xOf "$f" .PKGINFO 2>/dev/null | sed -n 's/^arch *= *//p' | head -1)
+            name=$(pkginfo "$f" name)
+            arch=$(pkginfo "$f" arch)
             case "$name" in
               zte-mesh-launcher-*)
                 [ "$arch" = "$ARCH_NAME" ] || { echo "::error::$name is arch '${arch:-<none>}', expected $ARCH_NAME"; fail=1; } ;;
