@@ -35,20 +35,36 @@
 原厂 `multiapd` 是 **ELF32 ARM**（`e_machine 0x28`，解释器 `/lib/ld-linux.so.3`）。
 arm64 内核要原生执行它，必须满足：
 
+下面这一组**已在磊科 N60 Pro（MT7981，`aarch64_cortex-a53`，落 `mediatek/filogic`）实机验证**：
+
+| 选项 | 作用 | 缺了会怎样 |
+| --- | --- | --- |
+| `CONFIG_COMPAT=y` | 允许 AArch32 用户态 | `execv errno=8`（`ENOEXEC`），controller 每 5 秒重启一次 |
+| `CONFIG_COMPAT_32BIT_TIME=y` | 32 位 futex 的 time32 变体 | glibc 直接 `abort()`，日志里 `exit_code: 134` |
+| `CONFIG_SYSVIPC=y` | 原厂数据库是 SysV 共享内存（`shmat`） | 沙箱起不来，`multiapd` attach 失败 |
+| `CONFIG_PACKET=y` | 沙箱内的抓包 / 注入 | N60 Pro 上随这组配置一起验证；未单独做反向验证 |
+| `CONFIG_VETH=m`（或 `=y`） | 沙箱私有线路是一对 veth | `ns-run` 以 `errno=2` 退出 |
+| `CONFIG_NET_SCH_FQ=m` | 队列规则 | N60 Pro 上随这组配置一起验证；未单独做反向验证 |
+
+前三条不是"保险起见加上的"，是能直接把现象对上号的：`errno=8` / `exit_code: 134` / `errno=2`
+都在这台机器上复现过，加回对应选项后消失。
+
+粘到目标 target 的 `config-6.x` / `config-7.x` 里即可：
+
 ```
 CONFIG_COMPAT=y
 CONFIG_COMPAT_32BIT_TIME=y
 CONFIG_SYSVIPC=y
 CONFIG_PACKET=y
+CONFIG_VETH=m
+CONFIG_NET_SCH_FQ=m
 ```
 
 | 平台 | 现状 |
 | --- | --- |
+| `mediatek/filogic`（N60 Pro / Filogic 8x0） | generic 里是 `# CONFIG_COMPAT is not set`，**要自己加**；上面这组就是在这台上验的 |
 | `zte/zx279133` | 上游 `config-7.3` **已经全带**，不用改 |
-| `mediatek/filogic`、`qualcommax/*`、`rockchip/armv8` | generic 里是 `# CONFIG_COMPAT is not set`，**要在该 target 的 `config-6.x`/`config-7.x` 里自己加** |
-
-`CONFIG_COMPAT_32BIT_TIME` 不能省：缺了它 32 位 futex 走 time32 变体返回 `ENOSYS`，
-glibc 直接 `abort()`，现象是服务不停重启、日志里 `exit_code: 134`。
+| `qualcommax/*`、`rockchip/armv8` | 同 `mediatek/filogic`，generic 默认没开，要自己加 |
 
 ### 2.2 用户态依赖
 
