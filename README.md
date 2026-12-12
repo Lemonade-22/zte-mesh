@@ -1,6 +1,6 @@
 原项目Readme → [![README](https://img.shields.io/badge/README-CNJN%2FZTE--MESH-2f81f7?style=for-the-badge&logo=github&logoColor=white)](https://github.com/cnjn/zte-mesh#readme)
 
-# zte-mesh（Lemonade-22 fork）
+# zte-mesh
 
 把原厂 `multiapd` 装进私有沙箱、当普通 OpenWrt 包来用，让刷了 ImmortalWrt 的机器能给中兴原厂子路由下发 Wi-Fi 配置。
 
