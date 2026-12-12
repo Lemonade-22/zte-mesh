@@ -147,22 +147,31 @@ jobs:
           import pathlib
           # 装在两处都可能：package/libs/libffi 与 feeds/<feed>/package/libs/libffi，
           # 这个 SDK 里实际编译的是 package/feeds/base/libffi（feeds update 后的软链/副本）。
-          cands = [pathlib.Path("package/libs/libffi/Makefile")]
-          cands += list(pathlib.Path(".").glob("feeds/*/package/libs/libffi/Makefile"))
-          old = '$(PKG_BUILD_DIR)/$(GNU_TARGET_NAME)*/fficonfig.h'
-          new = '$(shell find $(PKG_BUILD_DIR) -name fficonfig.h | head -1)'
+          import pathlib, sys
+          # 这个 SDK 里 libffi 的 Makefile 可能出现在三处（树内 / feeds/<name> /
+          # package/feeds/<name>），而且 feeds 目录名在不同版本里是 base 或 base_root。
+          # 不去猜路径，也不去猜那行 glob 长什么样：凡是提到 fficonfig.h 的行整行删掉
+          # 即可。fficonfig.h 是 libffi 的内部头文件，删掉不影响依赖它的包编译。
+          cands = {pathlib.Path("package/libs/libffi/Makefile")}
+          cands |= set(pathlib.Path(".").glob("feeds/*/package/libs/libffi/Makefile"))
+          cands |= set(pathlib.Path(".").glob("package/feeds/*/libffi/Makefile"))
+          try:
+              cands |= set(pathlib.Path("feeds").rglob("libffi/Makefile"))
+          except Exception:
+              pass
           hit = 0
           for p in cands:
-              if not p.exists():
+              if not p.exists() or not p.is_file():
                   continue
-              s = p.read_text()
-              if old in s:
-                  p.write_text(s.replace(old, new))
+              lines = p.read_text().splitlines(True)
+              kept = [l for l in lines if "fficonfig.h" not in l]
+              if len(kept) != len(lines):
+                  p.write_text("".join(kept))
                   hit += 1
-                  print("patched", p)
+                  print("patched", p, "(-%d lines)" % (len(lines) - len(kept)))
           print("patched files:", hit)
           if hit == 0:
-              print("::warning::libffi fficonfig glob not found; nothing patched")
+              sys.exit("libffi Makefile with fficonfig.h not found -- refusing to continue")
           PY
 
       - name: Add this repository as a local feed
