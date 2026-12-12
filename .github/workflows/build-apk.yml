@@ -222,6 +222,15 @@ jobs:
             exit 1
           fi
 
+          # defconfig 也会给 lucid 默认语言打开 CONFIG_LUCI_LANG_*，那会额外生成
+          # luci-i18n-zte-mesh-zh-cn 包。中文已经打进 luci-app 里，这里全部关掉。
+          sed -i -E '/^CONFIG_LUCI_LANG_/d' .config
+          if grep -qE '^CONFIG_LUCI_LANG_' .config; then
+            echo "::error::a LUCI_LANG is still selected"
+            grep -E '^CONFIG_LUCI_LANG_' .config | head -5
+            exit 1
+          fi
+
           echo '--- packages ---'
           grep -E 'CONFIG_PACKAGE_(zte-mesh|luci-app-zte-mesh)|CONFIG_LUCI_LANG' .config || true
 
@@ -253,8 +262,7 @@ jobs:
           echo '--- every apk in the SDK output ---'
           find "$RUNNER_TEMP/sdk/bin/packages" -name '*.apk' | sort
           find "$RUNNER_TEMP/sdk/bin/packages" -name '*.apk' \
-            \( -name 'zte-mesh-*.apk' \
-               -o -name 'luci-app-zte-mesh-*.apk' -o -name 'luci-i18n-zte-mesh-*.apk' \) \
+            \( -name 'zte-mesh-*.apk' -o -name 'luci-app-zte-mesh-*.apk' \) \
             -exec cp -v {} dist/ \;
           echo '--- collected ---'
           ls -l dist/ || true
