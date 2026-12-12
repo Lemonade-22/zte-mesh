@@ -18,7 +18,7 @@
 | 平台 | OpenWrt target | 装哪个 launcher | 状态 |
 | --- | --- | --- | --- |
 | ZTE ZX279133（SR1010 / SR1010 MAX） | `zte/zx279133` | `zte-mesh-launcher-a53` | 包可编出；真机未验 |
-| MediaTek MT7986 / MT7981（Filogic 8x0） | `mediatek/filogic` | `zte-mesh-launcher-a53` | 包可编出；真机未验 |
+| MediaTek MT7986 / MT7981（Filogic 8x0） | `mediatek/filogic` | `zte-mesh-launcher-a53` | **N60 Pro（MT7986）已实测** |
 | Qualcomm IPQ6010 / IPQ8072 | `qualcommax/ipq60xx`、`ipq807x` | `zte-mesh-launcher-a53` | 包可编出；真机未验 |
 | Rockchip RK3399 / RK3588（大小核通用） | `rockchip/armv8` | `zte-mesh-launcher-aarch64` | 包可编出；真机未验 |
 | x86_64（盒子 / VM / 实验室） | `x86/64` | `zte-mesh-launcher-x86` | **已实测**（QEMU + 模拟器） |
