@@ -134,23 +134,24 @@ jobs:
             grep -E '^CONFIG_TARGET_' "$RUNNER_TEMP/sdk/.config" | head -4 || true
           fi
 
-      - name: Patch the SDK's libffi install rule
+      - name: Add this repository as a local feed
         working-directory: ${{ runner.temp }}/sdk
         run: |
           set -euo pipefail
-          # feeds/base_root 里 libffi 的 install 规则写死
-          #   $(PKG_BUILD_DIR)/$(GNU_TARGET_NAME)*/fficonfig.h
-          # 但该版本把 fficonfig.h 生成在别的子目录，glob 落空，
-          # cp 直接报 cannot stat 并让整个 package/compile 失败。
-          # 三个包都不需要 libffi，这里只是把它的安装规则改稳，免得躺枪。
+          echo "src-link zte_mesh $GITHUB_WORKSPACE/feed/openwrt" >> feeds.conf.default
+          ./scripts/feeds update -a
+          ./scripts/feeds install zte-mesh
+          ./scripts/feeds install "$LAUNCHER"
+          ./scripts/feeds install luci-app-zte-mesh
+          echo '--- from this feed ---'
+          ls -1 package/feeds/zte_mesh/
+          # feeds update 之后 SDK 才把 feeds/base 的 Makefile 落盘，修补必须放在这里。
+          # libffi 的 install 规则有一条
+          #   cp $(PKG_BUILD_DIR)/$(GNU_TARGET_NAME)*/fficonfig.h ...
+          # 该版本的 fficonfig.h 不在那个子目录，glob 落空就 cannot stat 并把整个
+          # package/compile 带崩。三个包都不需要 libffi，把那几行删掉最省事。
           python3 - <<'PY'
-          import pathlib
-          # 装在两处都可能：package/libs/libffi 与 feeds/<feed>/package/libs/libffi，
-          # 这个 SDK 里实际编译的是 package/feeds/base/libffi（feeds update 后的软链/副本）。
           import os, pathlib, sys
-          # 不猜路径：整个 SDK 里凡是 Makefile 提到 fficonfig.h 的，把那几行删掉。
-          # fficonfig.h 是 libffi 自己的内部头文件，删掉不影响依赖它的包编译，
-          # 而那条 cp 的 glob 在该版本上必然落空，留着就必然失败。
           skip = {"build_dir", "staging_dir", "dl", "tmp", ".git", "node_modules"}
           hits = []
           for root, dirs, files in os.walk("."):
@@ -170,20 +171,8 @@ jobs:
                   hits.append(str(p))
           print("patched:", hits)
           if not hits:
-              sys.exit("no Makefile mentions fficonfig.h -- layout changed, refusing to continue")
+              sys.exit("no Makefile mentions fficonfig.h -- layout changed")
           PY
-
-      - name: Add this repository as a local feed
-        working-directory: ${{ runner.temp }}/sdk
-        run: |
-          set -euo pipefail
-          echo "src-link zte_mesh $GITHUB_WORKSPACE/feed/openwrt" >> feeds.conf.default
-          ./scripts/feeds update -a
-          ./scripts/feeds install zte-mesh
-          ./scripts/feeds install "$LAUNCHER"
-          ./scripts/feeds install luci-app-zte-mesh
-          echo '--- from this feed ---'
-          ls -1 package/feeds/zte_mesh/
 
       - name: Configure
         working-directory: ${{ runner.temp }}/sdk
