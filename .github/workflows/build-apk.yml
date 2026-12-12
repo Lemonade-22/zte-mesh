@@ -178,10 +178,26 @@ jobs:
             echo "CONFIG_LUCI_LANG_zh_Hans=y"
           } >> .config
           make defconfig
+
+          # defconfig 会给目标挑一个默认设备，设备自带的 DEVICE_PACKAGES 里全是 kmod-*。
+          # 任何一个 kmod 进入构建图就意味着要先编整颗内核（否则报
+          # "No rule to make target .../linux-<ver>/.config"），而我们三个包都是
+          # userspace，一个内核模块也用不到。这里把它们全部关掉再 defconfig 一次。
+          {
+            grep -E '^CONFIG_PACKAGE_(kmod[-_]|gpio-button-hotplug|linux-firmware)' .config \
+              | sed -E 's/^([^=]+)=.*/# \1 is not set/'
+          } >> .config
+          make defconfig
+
           echo '--- target ---'
           grep -E '^CONFIG_TARGET_(mediatek|rockchip|x86)' .config | head -4
           echo '--- packages ---'
           grep -E 'CONFIG_PACKAGE_(zte-mesh|luci-app-zte-mesh)|CONFIG_LUCI_LANG' .config || true
+          if grep -qE '^CONFIG_PACKAGE_kmod-' .config; then
+            echo "::error::a kernel module is still selected; the builder would try to build the kernel"
+            grep -E '^CONFIG_PACKAGE_kmod-' .config | head -10
+            exit 1
+          fi
 
       - name: Build host tools and toolchain
         working-directory: ${{ runner.temp }}/openwrt
