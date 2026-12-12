@@ -1,4 +1,4 @@
-[![上游 README](https://img.shields.io/badge/README-cnjn%2Fzte--mesh-2f81f7?style=for-the-badge&logo=github&logoColor=white)](https://github.com/cnjn/zte-mesh#readme)
+[![README](https://img.shields.io/badge/README-CNJN%2FZTE--MESH-2f81f7?style=for-the-badge&logo=github&logoColor=white)](https://github.com/cnjn/zte-mesh#readme) **[原项目Readme →](https://github.com/cnjn/zte-mesh#readme)**
 
 # zte-mesh（Lemonade-22 fork）
 
