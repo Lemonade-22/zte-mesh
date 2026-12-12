@@ -86,7 +86,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
-      fail-fast: false
+      fail-fast: true    # 任一架构失败立刻取消其余，别在错的基础上继续烧 runner
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
 
     env:
@@ -133,6 +133,31 @@ jobs:
           if [ -f "$RUNNER_TEMP/sdk/.config" ]; then
             grep -E '^CONFIG_TARGET_' "$RUNNER_TEMP/sdk/.config" | head -4 || true
           fi
+
+      - name: Patch the SDK's libffi install rule
+        working-directory: ${{ runner.temp }}/sdk
+        run: |
+          set -euo pipefail
+          # feeds/base_root 里 libffi 的 install 规则写死
+          #   $(PKG_BUILD_DIR)/$(GNU_TARGET_NAME)*/fficonfig.h
+          # 但该版本把 fficonfig.h 生成在别的子目录，glob 落空，
+          # cp 直接报 cannot stat 并让整个 package/compile 失败。
+          # 三个包都不需要 libffi，这里只是把它的安装规则改稳，免得躺枪。
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path("feeds/base_root/package/libs/libffi/Makefile")
+          if not p.exists():
+              print("libffi Makefile absent, nothing to patch")
+              raise SystemExit(0)
+          s = p.read_text()
+          old = '$(PKG_BUILD_DIR)/$(GNU_TARGET_NAME)*/fficonfig.h'
+          new = '$(shell find $(PKG_BUILD_DIR) -name fficonfig.h | head -1)'
+          if old in s:
+              p.write_text(s.replace(old, new))
+              print("patched libffi fficonfig path")
+          else:
+              print("pattern not found, left untouched")
+          PY
 
       - name: Add this repository as a local feed
         working-directory: ${{ runner.temp }}/sdk
