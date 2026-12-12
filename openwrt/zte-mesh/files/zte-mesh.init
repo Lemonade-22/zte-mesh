@@ -465,16 +465,38 @@ write_config() {
 		v=$(bool01 "$v") || { bad "roam_force must be 0 or 1"; rm -f "$CFG_TMP"; return 1; }
 		emit roam.force "$v"
 	fi
+	# The two bands of a threshold are written together by the service, so a half-filled
+	# pair is repaired instead of refused: dropping the whole controller because one dBm
+	# value went missing is out of proportion, and it is the failure that actually
+	# happened in the field -- a value gets lost on one band and the next restart says
+	# "not starting" while the service is otherwise perfectly healthy.
+	# The missing band takes its factory default, which is what the value would have
+	# been had nobody touched it.
 	for key in band_steer_rssi roam_rssi; do
-		config_get a main "${key}_24g" ""
-		config_get b main "${key}_5g" ""
-		[ -z "$a$b" ] && continue
-		# both bands or neither (the service writes both limits of a domain together)
-		[ -n "$a" ] && [ -n "$b" ] && is_int "$a" -110 -30 && is_int "$b" -110 -30 ||
-			{ bad "${key}_24g and ${key}_5g must both be set, -110..-30 (dBm)"; rm -f "$CFG_TMP"; return 1; }
+		config_get a24 main "${key}_24g" ""
+		config_get a5g main "${key}_5g" ""
+		[ -z "$a24$a5g" ] && continue
 		case "$key" in
-		band_steer_rssi) emit band_steer.rssi24 "$a"; emit band_steer.rssi5 "$b" ;;
-		*) emit roam.rssi24 "$a"; emit roam.rssi5 "$b" ;;
+		band_steer_rssi) d24=-60; d5=-110 ;;
+		*)               d24=-60; d5=-70 ;;
+		esac
+		if [ -z "$a24" ]; then
+			a24=$d24
+			log "warning: ${key}_24g is not set; using the factory default $a24"
+		elif ! is_int "$a24" -110 -30; then
+			a24=$d24
+			log "warning: ${key}_24g is out of range (-110..-30 dBm); using $a24"
+		fi
+		if [ -z "$a5g" ]; then
+			a5g=$d5
+			log "warning: ${key}_5g is not set; using the factory default $a5g"
+		elif ! is_int "$a5g" -110 -30; then
+			a5g=$d5
+			log "warning: ${key}_5g is out of range (-110..-30 dBm); using $a5g"
+		fi
+		case "$key" in
+		band_steer_rssi) emit band_steer.rssi24 "$a24"; emit band_steer.rssi5 "$a5g" ;;
+		*)               emit roam.rssi24 "$a24"; emit roam.rssi5 "$a5g" ;;
 		esac
 	done
 
