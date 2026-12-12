@@ -145,18 +145,24 @@ jobs:
           # 三个包都不需要 libffi，这里只是把它的安装规则改稳，免得躺枪。
           python3 - <<'PY'
           import pathlib
-          p = pathlib.Path("feeds/base_root/package/libs/libffi/Makefile")
-          if not p.exists():
-              print("libffi Makefile absent, nothing to patch")
-              raise SystemExit(0)
-          s = p.read_text()
+          # 装在两处都可能：package/libs/libffi 与 feeds/<feed>/package/libs/libffi，
+          # 这个 SDK 里实际编译的是 package/feeds/base/libffi（feeds update 后的软链/副本）。
+          cands = [pathlib.Path("package/libs/libffi/Makefile")]
+          cands += list(pathlib.Path(".").glob("feeds/*/package/libs/libffi/Makefile"))
           old = '$(PKG_BUILD_DIR)/$(GNU_TARGET_NAME)*/fficonfig.h'
           new = '$(shell find $(PKG_BUILD_DIR) -name fficonfig.h | head -1)'
-          if old in s:
-              p.write_text(s.replace(old, new))
-              print("patched libffi fficonfig path")
-          else:
-              print("pattern not found, left untouched")
+          hit = 0
+          for p in cands:
+              if not p.exists():
+                  continue
+              s = p.read_text()
+              if old in s:
+                  p.write_text(s.replace(old, new))
+                  hit += 1
+                  print("patched", p)
+          print("patched files:", hit)
+          if hit == 0:
+              print("::warning::libffi fficonfig glob not found; nothing patched")
           PY
 
       - name: Add this repository as a local feed
