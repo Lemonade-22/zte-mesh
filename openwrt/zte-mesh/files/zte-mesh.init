@@ -465,13 +465,9 @@ write_config() {
 		v=$(bool01 "$v") || { bad "roam_force must be 0 or 1"; rm -f "$CFG_TMP"; return 1; }
 		emit roam.force "$v"
 	fi
-	# The two bands of a threshold are written together by the service, so a half-filled
-	# pair is repaired instead of refused: dropping the whole controller because one dBm
-	# value went missing is out of proportion, and it is the failure that actually
-	# happened in the field -- a value gets lost on one band and the next restart says
-	# "not starting" while the service is otherwise perfectly healthy.
-	# The missing band takes its factory default, which is what the value would have
-	# been had nobody touched it.
+	# A half-filled pair is repaired, not refused: dropping the whole controller over
+	# one missing dBm value is out of proportion. The empty side takes its factory
+	# default, which is what it would have been had nobody touched it.
 	for key in band_steer_rssi roam_rssi; do
 		config_get a24 main "${key}_24g" ""
 		config_get a5g main "${key}_5g" ""
