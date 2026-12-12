@@ -35,7 +35,7 @@
 原厂 `multiapd` 是 **ELF32 ARM**（`e_machine 0x28`，解释器 `/lib/ld-linux.so.3`）。
 arm64 内核要原生执行它，必须满足：
 
-下面这一组**已在磊科 N60 Pro（MT7981，`aarch64_cortex-a53`，落 `mediatek/filogic`）实机验证**：
+下面这一组**已在磊科 N60 Pro（MT7986，`aarch64_cortex-a53`，落 `mediatek/filogic`）实机验证**：
 
 | 选项 | 作用 | 缺了会怎样 |
 | --- | --- | --- |
@@ -62,7 +62,7 @@ CONFIG_NET_SCH_FQ=m
 
 | 平台 | 现状 |
 | --- | --- |
-| `mediatek/filogic`（N60 Pro / Filogic 8x0） | generic 里是 `# CONFIG_COMPAT is not set`，**要自己加**；上面这组就是在这台上验的 |
+| `mediatek/filogic`（N60 Pro = MT7986 / Filogic 8x0） | generic 里是 `# CONFIG_COMPAT is not set`，**要自己加**；上面这组就是在这台上验的 |
 | `zte/zx279133` | 上游 `config-7.3` **已经全带**，不用改 |
 | `qualcommax/*`、`rockchip/armv8` | 同 `mediatek/filogic`，generic 默认没开，要自己加 |
 
