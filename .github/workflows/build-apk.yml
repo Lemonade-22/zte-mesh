@@ -60,9 +60,9 @@ jobs:
           want="${{ inputs.arch || 'all' }}"
           read -r -d '' ALL <<'JSON' || true
           [
-            {"label":"a53","arch":"aarch64_cortex-a53","target":"mediatek/filogic","launcher":"zte-mesh-launcher-a53"},
-            {"label":"aarch64","arch":"aarch64_generic","target":"rockchip/armv8","launcher":"zte-mesh-launcher-aarch64"},
-            {"label":"x86","arch":"x86_64","target":"x86/64","launcher":"zte-mesh-launcher-x86"}
+            {"label":"a53","arch":"aarch64_cortex-a53","target":"mediatek/filogic","tconf":"CONFIG_TARGET_mediatek=y\nCONFIG_TARGET_mediatek_filogic=y","launcher":"zte-mesh-launcher-a53"},
+            {"label":"aarch64","arch":"aarch64_generic","target":"rockchip/armv8","tconf":"CONFIG_TARGET_rockchip=y\nCONFIG_TARGET_rockchip_armv8=y","launcher":"zte-mesh-launcher-aarch64"},
+            {"label":"x86","arch":"x86_64","target":"x86/64","tconf":"CONFIG_TARGET_x86=y\nCONFIG_TARGET_x86_64=y","launcher":"zte-mesh-launcher-x86"}
           ]
           JSON
           case "$want" in
@@ -92,6 +92,7 @@ jobs:
     env:
       ARCH_NAME: ${{ matrix.arch }}
       TARGET: ${{ matrix.target }}
+      TCONF: ${{ matrix.tconf }}
       LAUNCHER: ${{ matrix.launcher }}
 
     steps:
@@ -127,7 +128,11 @@ jobs:
           tar -I zstd -xf /tmp/sdk.tar.zst -C "$RUNNER_TEMP/sdk" --strip-components=1
           test -x "$RUNNER_TEMP/sdk/scripts/feeds" || {
             echo "::error::unexpected SDK layout"; ls -la "$RUNNER_TEMP/sdk"; exit 1; }
-          grep -E '^CONFIG_TARGET_(mediatek|rockchip|x86)' "$RUNNER_TEMP/sdk/.config" | head -4
+          ls "$RUNNER_TEMP/sdk" | head -20
+          # 新版 SDK 不再带 .config（只有 config.buildinfo），这里只是打印，缺了不算失败
+          if [ -f "$RUNNER_TEMP/sdk/.config" ]; then
+            grep -E '^CONFIG_TARGET_' "$RUNNER_TEMP/sdk/.config" | head -4 || true
+          fi
 
       - name: Add this repository as a local feed
         working-directory: ${{ runner.temp }}/sdk
@@ -145,6 +150,8 @@ jobs:
         working-directory: ${{ runner.temp }}/sdk
         run: |
           set -euo pipefail
+          # 不依赖 SDK 自带的 .config（有的版本只有 config.buildinfo），目标自己写
+          printf '%b\n' "$TCONF" > .config
           {
             echo "CONFIG_PACKAGE_zte-mesh=m"
             echo "CONFIG_PACKAGE_${LAUNCHER}=m"
