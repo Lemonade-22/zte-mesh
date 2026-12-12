@@ -44,6 +44,11 @@ on:
 permissions:
   contents: write    # release 需要写
 
+# 同一分支上重复触发时取消前一次，避免三套 SDK 构建互相抢 runner
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   SDK_BASE: https://downloads.immortalwrt.org/snapshots/targets
 
@@ -166,7 +171,24 @@ jobs:
                       continue
                   if "fficonfig.h" not in s:
                       continue
-                  kept = [l for l in s.splitlines(True) if "fficonfig.h" not in l]
+                  # 必须按"逻辑命令行"整段删：那一行是多行命令的一部分，
+                  # 只删带 fficonfig.h 的那一行会把 \ 续行打断，变成
+                  #   cp -fpR .../usr/include/
+                  # 反而错得更彻底。
+                  lines = s.splitlines(True)
+                  groups, cur = [], []
+                  for l in lines:
+                      cur.append(l)
+                      if not l.rstrip("\n").rstrip().endswith("\\"):
+                          groups.append(cur)
+                          cur = []
+                  if cur:
+                      groups.append(cur)
+                  kept = []
+                  for g in groups:
+                      if any("fficonfig.h" in x for x in g):
+                          continue
+                      kept.extend(g)
                   p.write_text("".join(kept))
                   hits.append(str(p))
           print("patched:", hits)
