@@ -147,31 +147,30 @@ jobs:
           import pathlib
           # 装在两处都可能：package/libs/libffi 与 feeds/<feed>/package/libs/libffi，
           # 这个 SDK 里实际编译的是 package/feeds/base/libffi（feeds update 后的软链/副本）。
-          import pathlib, sys
-          # 这个 SDK 里 libffi 的 Makefile 可能出现在三处（树内 / feeds/<name> /
-          # package/feeds/<name>），而且 feeds 目录名在不同版本里是 base 或 base_root。
-          # 不去猜路径，也不去猜那行 glob 长什么样：凡是提到 fficonfig.h 的行整行删掉
-          # 即可。fficonfig.h 是 libffi 的内部头文件，删掉不影响依赖它的包编译。
-          cands = {pathlib.Path("package/libs/libffi/Makefile")}
-          cands |= set(pathlib.Path(".").glob("feeds/*/package/libs/libffi/Makefile"))
-          cands |= set(pathlib.Path(".").glob("package/feeds/*/libffi/Makefile"))
-          try:
-              cands |= set(pathlib.Path("feeds").rglob("libffi/Makefile"))
-          except Exception:
-              pass
-          hit = 0
-          for p in cands:
-              if not p.exists() or not p.is_file():
-                  continue
-              lines = p.read_text().splitlines(True)
-              kept = [l for l in lines if "fficonfig.h" not in l]
-              if len(kept) != len(lines):
+          import os, pathlib, sys
+          # 不猜路径：整个 SDK 里凡是 Makefile 提到 fficonfig.h 的，把那几行删掉。
+          # fficonfig.h 是 libffi 自己的内部头文件，删掉不影响依赖它的包编译，
+          # 而那条 cp 的 glob 在该版本上必然落空，留着就必然失败。
+          skip = {"build_dir", "staging_dir", "dl", "tmp", ".git", "node_modules"}
+          hits = []
+          for root, dirs, files in os.walk("."):
+              dirs[:] = [d for d in dirs if d not in skip]
+              for fn in files:
+                  if fn != "Makefile":
+                      continue
+                  p = pathlib.Path(root) / fn
+                  try:
+                      s = p.read_text(errors="ignore")
+                  except Exception:
+                      continue
+                  if "fficonfig.h" not in s:
+                      continue
+                  kept = [l for l in s.splitlines(True) if "fficonfig.h" not in l]
                   p.write_text("".join(kept))
-                  hit += 1
-                  print("patched", p, "(-%d lines)" % (len(lines) - len(kept)))
-          print("patched files:", hit)
-          if hit == 0:
-              sys.exit("libffi Makefile with fficonfig.h not found -- refusing to continue")
+                  hits.append(str(p))
+          print("patched:", hits)
+          if not hits:
+              sys.exit("no Makefile mentions fficonfig.h -- layout changed, refusing to continue")
           PY
 
       - name: Add this repository as a local feed
