@@ -116,7 +116,7 @@ def main():
           "undefined, it falls back to Build/Compile/Default, which runs $(MAKE) in the build "
           "directory -- there is no makefile there, only the unpacked tarball")
 
-    launcher = text("openwrt/zte-mesh-launcher/Makefile")
+    launcher = text("openwrt/zte-mesh-launcher-a53/Makefile")
     check("the launcher builds ns-run from the archive sources",
           "$(PKG_BUILD_DIR)/ns-run.c" in launcher and "$(PKG_BUILD_DIR)/controller-net.c" in launcher)
     check("the launcher builds mesh-search from the archive sources",

@@ -14,7 +14,7 @@ ARM32 `multiapd` 当控制器跑在私有沙箱里，周围用数据库行、两
 ## 兼容范围
 
 设计上不绑定型号：主控可以是任意刷 OpenWrt/ImmortalWrt 的设备，子节点可以是中兴原厂固件的路由器，也可以是另一台 OpenWrt 路由器。
-但**实际打包出来的只有 aarch64 目标**（由 `zte-mesh-launcher` 的 `PKGARCH` 与 `DEPENDS` 决定），其他架构要自己把 `qemu-arm-static`
+但**实际打包出来的只有 aarch64 目标**（由 launcher 包的 `PKGARCH` 决定，现分 `-a53` / `-aarch64` / `-x86` 三种），其他架构要自己把 `qemu-arm-static`
 放进私有根，让原厂 32 位 ARM 程序跑起来（见下面"启用前"那段与 [DEVELOPMENT](docs/DEVELOPMENT.md) 第 11 节）。
 
 端到端组网目前**只用非中兴设备做过**：主控是 x86_64 虚拟机，子节点是小米 AX3600 刷 ImmortalWrt（有线回程）。中兴 Z506 只做过
@@ -27,7 +27,7 @@ ARM32 `multiapd` 当控制器跑在私有沙箱里，周围用数据库行、两
 
 - 主控侧在真子路由 Z506（原厂固件）上验证通过：入网、SSID/密码/多 BSS、BeaconInterval、ACL、信道与功率、节点动作、定时窗口。
 - 子路由侧（本机当子节点）在两台实验机上打通有线回程，主控改 SSID 后子路由的空中名称跟着变。
-- 打包完成：`zte-mesh`（`arch: all`）、`zte-mesh-launcher`（aarch64，现编 `ns-run`/`mesh-search`）、`luci-app-zte-mesh`、
+- 打包完成：`zte-mesh`（`arch: all`）、`zte-mesh-launcher-{a53,aarch64,x86}`（按架构，现编 `ns-run`/`mesh-search`）、`luci-app-zte-mesh`、
   `luci-i18n-zte-mesh-zh-cn` 四个 apk，由 `build-apk.yml` **手动**触发构建。
 
 启用前先确认一件事：原厂 `multiapd` 是 **32 位 ARM** 程序，设备内核跑不了它就需要 `qemu-arm-static`，而这个模拟器**不在任何包里**，
@@ -44,7 +44,7 @@ ARM32 `multiapd` 当控制器跑在私有沙箱里，周围用数据库行、两
 | 根目录 `*.c` `*.h` `*.def` `*.inc` | 沙箱启动器、服务、垫片和 preload 库、命令行工具（见 [ARCHITECTURE](docs/ARCHITECTURE.md)） |
 | 根目录 `*.py`、`build.sh` | 运行环境提取与审计、证据核对、实验室/设备测试脚本 |
 | `tests/` | 主机测试（C 编解码、Python、init/rpcd 的 shell 测试、LuCI 的 JS 测试） |
-| `openwrt/` | OpenWrt 包：`zte-mesh`、`zte-mesh-launcher`、`luci-app-zte-mesh`，以及 `make-runtime.py` |
+| `openwrt/` | OpenWrt 包：`zte-mesh`、`zte-mesh-launcher-{a53,aarch64,x86}`、`luci-app-zte-mesh`，以及 `make-runtime.py` |
 | `tools/build/`、`tools/capture/`、`tools/child/`、`tools/probe/` | 构建容器与打包、抓包重放、子路由 telnet、静态分析 |
 | `docs/` | 文档（索引见下） |
 | `out/`、`evidence/` | 构建产物与实验证据，含原厂二进制，**不入库** |

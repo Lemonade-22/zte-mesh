@@ -8,7 +8,7 @@
 # UCI defaults and the runtime tarball. That is why PKGARCH is "all" -- an x86_64
 # lab box can install it, which it could not while this package also carried the
 # compiled launcher. The two binaries (ns-run, mesh-search) are machine code and
-# have their own arch-tagged package; see ../zte-mesh-launcher/Makefile for why
+# have their own arch-tagged package; see ../zte-mesh-launcher-a53/Makefile for why
 # they cannot simply live here.
 include $(TOPDIR)/rules.mk
 
@@ -27,7 +27,7 @@ define Package/zte-mesh
   TITLE:=ZTE mesh controller runtime (sandboxed vendor multiapd)
   # No target gate and no arch: this half is scripts and data. The parts that do
   # care about the board -- the compiled launcher, the kernel modules, iproute2 --
-  # are declared by zte-mesh-launcher, which is arch-tagged and pulls this package
+  # are declared by the zte-mesh-launcher-<arch> package, which is arch-tagged and pulls this one
   # in. A board that installs this alone has no ns-run and the init script says so.
   DEPENDS:=
   PKGARCH:=all
@@ -36,7 +36,7 @@ endef
 define Package/zte-mesh/description
   Runs the ZTE multiapd Controller in a private IPC/network/mount namespace
   and attaches its wire to the LAN bridge. This package is architecture
-  independent; zte-mesh-launcher supplies the compiled ns-run and mesh-search
+  independent; the matching launcher package supplies the compiled ns-run and mesh-search
   for the board. Running the vendor daemon additionally needs AArch32 compat
   (CONFIG_COMPAT) and SysV IPC in the kernel.
 endef
@@ -54,7 +54,7 @@ endef
 
 # Nothing is compiled here. ns-run and mesh-search used to be built in this package, but they
 # are machine code and cannot ride in an arch:all apk: on the x86_64 lab box an aarch64 ns-run
-# would simply not exec. They moved to ../zte-mesh-launcher, which is arch-tagged and depends
+# would simply not exec. They moved to ../zte-mesh-launcher-a53, which is arch-tagged and depends
 # on this one. The sources those two are built from still travel inside the runtime tarball --
 # that is what stops them drifting (FEATURE_STATUS C5) -- and the launcher unpacks them from
 # there, so there is exactly one copy of each.

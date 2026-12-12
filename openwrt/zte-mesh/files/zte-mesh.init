@@ -526,7 +526,7 @@ start_service() {
 	# tarball comes from zte-mesh (arch:all), the launcher from zte-mesh-launcher (arch-tagged
 	# to the board). A box that installed only the first one has $ROOT but no $NSRUN.
 	[ -d "$ROOT" ] || { log "runtime is not installed (package zte-mesh)"; return 1; }
-	[ -x "$NSRUN" ] || { log "$NSRUN is missing: install zte-mesh-launcher for this board's architecture"; return 1; }
+	[ -x "$NSRUN" ] || { log "$NSRUN is missing: install the matching zte-mesh-launcher-{a53,aarch64,x86} for this board"; return 1; }
 	write_config || return 1
 	config_get role main mesh_role ""
 

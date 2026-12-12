@@ -1,6 +1,6 @@
 name: Build APK
 
-# Builds the four zte-mesh packages (zte-mesh, zte-mesh-launcher, luci-app-zte-mesh,
+# Builds the four zte-mesh packages (zte-mesh, zte-mesh-launcher-a53, luci-app-zte-mesh,
 # and the auto-generated luci-i18n-zte-mesh-zh-cn) as OpenWrt .apk files inside a
 # GitHub runner. The packages are compiled against the `zte/zx279133` target
 # from the cnjn/immortalwrt fork (branch `sr1010-zx279133`), which is the only
@@ -273,7 +273,7 @@ jobs:
           # only a real board can satisfy -- iproute2, the veth module -- is
           # declared by zte-mesh-launcher, which is arch-tagged. Trimming has to
           # happen there or the apk would still drag a kernel build in.
-          MK=../../zte-mesh/openwrt/zte-mesh-launcher/Makefile
+          MK=../../zte-mesh/openwrt/zte-mesh-launcher-a53/Makefile
           echo "target builds kernel modules: $TARGET_BUILDS_KERNEL_MODULES"
           echo "trim ip-full:                  $TRIM_IP_FULL"
           echo "before: $(grep -n 'DEPENDS' "$MK")"
@@ -309,7 +309,7 @@ jobs:
           CONFIG_TARGET_zte=y
           CONFIG_TARGET_zte_zx279133=y
           CONFIG_PACKAGE_zte-mesh=m
-          CONFIG_PACKAGE_zte-mesh-launcher=m
+          CONFIG_PACKAGE_zte-mesh-launcher-a53=m
           CONFIG_PACKAGE_luci-app-zte-mesh=m
           CONFIG_PACKAGE_luci-i18n-zte-mesh-zh-cn=m
           EOF
@@ -462,7 +462,7 @@ jobs:
           # The launcher unpacks ns-run.c / controller-net.c / enroller.c out of
           # the runtime tarball in the sibling directory, so it has to be built
           # from the same feed checkout; there is no second copy of the sources.
-          build package/feeds/zte_mesh/zte-mesh-launcher/compile
+          build package/feeds/zte_mesh/zte-mesh-launcher-a53/compile
 
           # luci-i18n-zte-mesh-zh-cn has no directory of its own to name here
           # (luci.mk derives it from po/zh_Hans/), so asking for it as a path
@@ -481,7 +481,7 @@ jobs:
 
           # A green build with no artifact is the worst outcome: assert the
           # packages are really there instead of trusting exit codes.
-          for stem in zte-mesh zte-mesh-launcher luci-app-zte-mesh luci-i18n-zte-mesh-zh-cn; do
+          for stem in zte-mesh zte-mesh-launcher-a53 luci-app-zte-mesh luci-i18n-zte-mesh-zh-cn; do
             test -n "$(find bin -name "$stem-*.apk" -print -quit)" || {
               echo "build reported success but produced no $stem apk" >&2; exit 1; }
           done

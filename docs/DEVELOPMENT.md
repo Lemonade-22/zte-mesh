@@ -117,15 +117,16 @@ sh tools/build/runtime.sh install                       # -> openwrt/zte-mesh/zt
 # 构建机
 git -C ~/workspace/zte-mesh pull && cd ~/workspace/immortalwrt
 ./scripts/feeds update zte_mesh && ./scripts/feeds install -a -p zte_mesh
-# .config 里加 CONFIG_PACKAGE_{zte-mesh,zte-mesh-launcher,luci-app-zte-mesh,luci-i18n-zte-mesh-zh-cn}=m，再 make defconfig
-make package/feeds/zte_mesh/zte-mesh/compile package/feeds/zte_mesh/zte-mesh-launcher/compile \
+# .config 里加 CONFIG_PACKAGE_{zte-mesh,zte-mesh-launcher-a53,luci-app-zte-mesh,luci-i18n-zte-mesh-zh-cn}=m，再 make defconfig
+# （launcher 三选一，按目标架构：-a53 / -aarch64 / -x86）
+make package/feeds/zte_mesh/zte-mesh/compile package/feeds/zte_mesh/zte-mesh-launcher-a53/compile \
      package/feeds/zte_mesh/luci-app-zte-mesh/compile \
      package/feeds/zte_mesh/luci-i18n-zte-mesh-zh-cn/compile   # 翻译是独立的包，不编译它就没有中文
 ```
 
 - 包直接解包同目录下提交的 `zte-mesh-runtime.tar.gz`，不需要往 `dl/` 放东西；`ZTE_MESH_RUNTIME=` 可指向别的运行包。
 - **两个包目录是必需的**：`package-pack.mk` 的 `Architecture` 读的是 Makefile 级全局 `PKGARCH`，一个 Makefile 给不了两个架构。
-  `zte-mesh` = `arch: all`（脚本、LuCI、rpcd、配置 + 运行时 tarball），`zte-mesh-launcher` = `aarch64_cortex-a53`
+  `zte-mesh` = `arch: all`（脚本、LuCI、rpcd、配置 + 运行时 tarball），`zte-mesh-launcher-{a53,aarch64,x86}` = `aarch64_cortex-a53` / `aarch64_generic` / `x86_64`（按架构分三个包，装其一）
   （用 `$(TARGET_CC)` 现编 `ns-run` 与 `mesh-search`）。数据包必须显式写空 `Build/Compile`，否则 OpenWrt 会在只有 tarball 的
   构建目录里跑 `$(MAKE)` 报 `No targets specified and no makefile found`。
 - 大小：`zte-mesh` 4.1 MB（装上占 jffs2 约 4.9 MB，解压约 8 MB，大头是原厂库），LuCI 与中文包合计约 11 KB。
