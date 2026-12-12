@@ -159,6 +159,18 @@ jobs:
             echo "CONFIG_LUCI_LANG_zh_Hans=y"
           } >> .config
           make defconfig
+
+          # defconfig 会连带选中目标默认设备自带的 kmod-*（x86 设备就带
+          # kmod-it87-wdt 之类）。这些包编的时候要内核模块产物，而我们没有内核，
+          # 于是 "ERROR: module '...' is missing"。三个包都是 userspace，用不到，
+          # 直接把选择行删掉；不再 defconfig，否则又会被 select 回来。
+          sed -i -E '/^CONFIG_PACKAGE_kmod[-_]/d' .config
+          if grep -qE '^CONFIG_PACKAGE_kmod[-_]' .config; then
+            echo "::error::kernel module still selected"
+            grep -E '^CONFIG_PACKAGE_kmod[-_]' .config | head -5
+            exit 1
+          fi
+
           echo '--- packages ---'
           grep -E 'CONFIG_PACKAGE_(zte-mesh|luci-app-zte-mesh)|CONFIG_LUCI_LANG' .config || true
 
