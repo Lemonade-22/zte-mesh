@@ -2,8 +2,10 @@
 #
 # 编 zte-mesh 的 apk。下拉选一种或全部三种架构，没有别的输入项。
 #
-# 工具链固定取 ImmortalWrt 的 snapshot SDK（gcc-14.4.0 / musl，与
-# VIKINGYFY/immortalwrt@owrt 当前那条线一致）。用 SDK 而不是在源码树里编，理由：
+# 工具链固定取 ImmortalWrt 25.12.2 的 SDK（gcc-14.3.0 / musl）。
+# 用发布版而不是 snapshot：snapshot 会滚动换 apk-tools，编出的包在设备上可能
+# 直接 "file format is invalid or inconsistent"（实测 r7 能装、r8 不能装，
+# 两次构建之间只差 snapshot 更新）。用 SDK 而不是在源码树里编，理由：
 #
 #   * 三个包都是 userspace。树内编会先编宿主工具和交叉工具链（30-45 分钟/架构），
 #     再被 defconfig 选中的设备自带 kmod-* 拖去编整颗内核，还得连带 linux-firmware
@@ -50,7 +52,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  SDK_BASE: https://downloads.immortalwrt.org/snapshots/targets
+  # 固定到发布版，不要用 snapshots：snapshot 每次滚动都可能换 apk-tools，
+  # 编出来的 .apk 设备上的 apk 3.0.5 会报 "file format is invalid or inconsistent"。
+  SDK_BASE: https://downloads.immortalwrt.org/releases/25.12.2/targets
 
 jobs:
   plan:
