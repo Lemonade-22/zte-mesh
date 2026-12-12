@@ -109,7 +109,7 @@ dropbear 没有 sftp（传文件用 `ssh A 'cat f' | ssh B 'cat > f'`）。
 |---|---|---|---|
 | — | B8 / B9 / B10 / B12 / A20 / B5 / B7 / B17 / C4 / C5 / C6 / C7 | — | **已完成**（2026-10-31） |
 | 1 | r10 四包装机验收 | 0 | 产物已在手，两台换上即可 |
-| 2 | ax3600 刷 `CONFIG_COMPAT=y` 固件 | 1 | 彻底摆脱手工模拟器；在 target 的 config 里加 `CONFIG_COMPAT=y`（原 build-firmware.yml 已移除） |
+| 2 | ax3600 刷 `CONFIG_COMPAT=y` 固件 | 1 | 彻底摆脱手工模拟器；在 target 的 config 里加 `CONFIG_COMPAT=y`（build-firmware.yml 已改名停用） |
 | 3 | C3 统一行尾 | 1 | 影响整个仓库，**需要单独确认** |
 | 4 | B16 `CurHop` 真机确认 | 2 | 需要真机 |
 | 5 | B11 额外槽位在子路由侧应用 | 3 | 先要把 plan 的槽位与 hostapd 段对上，且有 A6 真机作参照 |

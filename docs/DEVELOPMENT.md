@@ -140,6 +140,7 @@ make package/feeds/zte_mesh/zte-mesh/compile package/feeds/zte_mesh/zte-mesh-lau
 | workflow | 产物 | 说明 |
 |---|---|---|
 | `build-apk.yml` | `zte-mesh-apk-{a53,aarch64,x86}` | 官方 SDK 编包，下拉可选 `all` / `x86` / `a53` / `aarch64`。每个 artifact 里四个 apk 加 `sha256sums.txt`，并断言 launcher 的 arch 与 `all` 包正确。产物**未签名**，装的时候要 `--allow-untrusted` |
+| `build-firmware.yml.disabled` | —（已停用） | 上游的整包固件构建（出 `CONFIG_COMPAT=y` 的 ImmortalWrt 镜像），与 apk 无关，改名停用；需要时去掉后缀即恢复 |
 | `build-lab-tools.yml.disabled` | —（已停用） | 原本出 lab 用的宿主件（ns-run / shim / db-engine-probe）。与 apk 无关，改名加 `.disabled` 后缀停用；要恢复就把后缀去掉 |
 
 **版本控制**：仓库在 GitHub `cnjn/zte-mesh`，只有 `main` 一条分支。`out/`、`evidence/`、pcap、`*.i64`、apk、tar.gz
@@ -253,7 +254,7 @@ init 依次找 `/usr/lib/zte-mesh/root/{,usr/bin/,bin/}qemu-arm-static` 三处�
 三条出路，按推荐顺序：
 
 1. **刷带 `CONFIG_COMPAT=y` 的固件**——真机唯一干净的解法：arm64 内核开了 COMPAT 就能原生跑 ARM32，不需要模拟器，
-   `ZTE_MESH_EMULATED_LAB` 也不会被设置（少了两条仿真专用路径）。选项加在自己 target 的 `config-6.x` / `config-7.x` 里（原来那个 build-firmware.yml 已移除）。
+   `ZTE_MESH_EMULATED_LAB` 也不会被设置（少了两条仿真专用路径）。选项加在自己 target 的 `config-6.x` / `config-7.x` 里（`build-firmware.yml` 已改名停用，见上表）。
 2. **手工放一个模拟器**——实验室和临时验证用，取**与设备同架构**的一份：
 
    ```sh
