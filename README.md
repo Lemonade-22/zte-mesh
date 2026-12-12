@@ -159,7 +159,7 @@ LuCI → **网络 → 中兴组网**（`admin/network/zte-mesh`）。
 
 ### 4.1 用 CI（推荐）
 
-`.github/workflows/build-apk.yml` 用官方 SDK 编包，下拉可选 `all` / `x86` / `a53` / `aarch64`，
+`.github/workflows/build-apk.yml` 固定用 `VIKINGYFY/immortalwrt@owrt` 的快照树编包（不提供版本填写项），下拉只剩架构 `all` / `x86` / `a53` / `aarch64`，
 在 Actions 页面手动触发，或推送 `openwrt/**` 时自动跑。产物是每个架构一个 artifact，
 内含四个 apk 加 `sha256sums.txt`。
 

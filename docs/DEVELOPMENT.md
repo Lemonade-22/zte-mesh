@@ -139,7 +139,7 @@ make package/feeds/zte_mesh/zte-mesh/compile package/feeds/zte_mesh/zte-mesh-lau
 
 | workflow | 产物 | 说明 |
 |---|---|---|
-| `build-apk.yml` | `zte-mesh-apk-{a53,aarch64,x86}` | 官方 SDK 编包，下拉可选 `all` / `x86` / `a53` / `aarch64`。每个 artifact 里四个 apk 加 `sha256sums.txt`，并断言 launcher 的 arch 与 `all` 包正确。产物**未签名**，装的时候要 `--allow-untrusted` |
+| `build-apk.yml` | `zte-mesh-apk-{a53,aarch64,x86}` | 固定 `VIKINGYFY/immortalwrt@owrt` 快照树内编译（不用 SDK、不填版本），唯一的输入是 arch 下拉 `all` / `x86` / `a53` / `aarch64`。每个 artifact 里四个 apk 加 `sha256sums.txt`，并断言 launcher 的 arch 与 `all` 包正确。产物**未签名**，装的时候要 `--allow-untrusted` |
 | `build-firmware.yml.disabled` | —（已停用） | 上游的整包固件构建（出 `CONFIG_COMPAT=y` 的 ImmortalWrt 镜像），与 apk 无关，改名停用；需要时去掉后缀即恢复 |
 | `build-lab-tools.yml.disabled` | —（已停用） | 原本出 lab 用的宿主件（ns-run / shim / db-engine-probe）。与 apk 无关，改名加 `.disabled` 后缀停用；要恢复就把后缀去掉 |
 
