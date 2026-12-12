@@ -559,8 +559,8 @@ start_service() {
 
 	# The daemon is a 32-bit ARM binary and the host is usually not. A kernel with CONFIG_COMPAT runs it
 	# natively, so the emulator is only used when the kernel says it cannot: x86-64 never can, and arm64
-	# only when CONFIG_COMPAT is off (the firmware build that turns it on is .github/workflows/
-	# build-firmware.yml). The emulator is opt-in by presence, overridable through zte_mesh.main.emulator
+	# only when CONFIG_COMPAT is off (the option to add is CONFIG_COMPAT=y in the target's config-6.x /
+	# config-7.x). The emulator is opt-in by presence, overridable through zte_mesh.main.emulator
 	# ("none" forces the native path). Nothing is installed or loaded here; when neither works the service
 	# keeps failing the way it always did, with "execv errno=8" in the log.
 	emulator=""

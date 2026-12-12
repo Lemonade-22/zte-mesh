@@ -159,7 +159,7 @@ LuCI → **网络 → 中兴组网**（`admin/network/zte-mesh`）。
 
 ### 4.1 用 CI（推荐）
 
-`.github/workflows/build-apk-matrix.yml` 用官方 SDK 一次出齐三种架构，
+`.github/workflows/build-apk.yml` 用官方 SDK 编包，下拉可选 `all` / `x86` / `a53` / `aarch64`，
 在 Actions 页面手动触发，或推送 `openwrt/**` 时自动跑。产物是每个架构一个 artifact，
 内含四个 apk 加 `sha256sums.txt`。
 
@@ -202,7 +202,7 @@ make package/feeds/zte_mesh/zte-mesh/compile \
 | launcher 拆成三个包 | 上游只有一个 `zte-mesh-launcher`，`PKGARCH` 写死 `aarch64_cortex-a53`；拆成 `-a53` / `-aarch64` / `-x86`，并去掉 `@(TARGET_zte\|\|TARGET_qualcommax)` 这个构建期门控 |
 | LuCI 状态表重画 | 表格直接挂 `.cbi-section`、标签格用 `.td`（不是 `.th`）、状态胶囊改用自有类 + 主题变量回退，去掉内联十六进制 |
 | 中文翻译 | 只保留 `zh_Hans`，只产出 `luci-i18n-zte-mesh-zh-cn` |
-| 多架构 CI | 新增 `.github/workflows/build-apk-matrix.yml` |
+| 多架构 CI | `.github/workflows/build-apk.yml`，arch 下拉 `all` / `x86` / `a53` / `aarch64` |
 
 ---
 

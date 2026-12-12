@@ -139,9 +139,8 @@ make package/feeds/zte_mesh/zte-mesh/compile package/feeds/zte_mesh/zte-mesh-lau
 
 | workflow | 产物 | 说明 |
 |---|---|---|
-| `build-apk.yml` | `zte-mesh-apk`（四个 apk） | `ubuntu-latest` 交叉编译 `zte/zx279133`，断言四个包都在。产物**未签名**，装的时候要 `--allow-untrusted` |
-| `build-firmware.yml` | `CONFIG_COMPAT=y` 的固件 | 真机摆脱模拟器的唯一干净解法 |
-| `build-lab-tools.yml` | `lab-tools`（ARM32 宿主件与构建日志） | 见第 10 节。只上传 artifact，**不往仓库提交任何东西** |
+| `build-apk.yml` | `zte-mesh-apk-{a53,aarch64,x86}` | 官方 SDK 编包，下拉可选 `all` / `x86` / `a53` / `aarch64`。每个 artifact 里四个 apk 加 `sha256sums.txt`，并断言 launcher 的 arch 与 `all` 包正确。产物**未签名**，装的时候要 `--allow-untrusted` |
+| `build-lab-tools.yml.disabled` | —（已停用） | 原本出 lab 用的宿主件（ns-run / shim / db-engine-probe）。与 apk 无关，改名加 `.disabled` 后缀停用；要恢复就把后缀去掉 |
 
 **版本控制**：仓库在 GitHub `cnjn/zte-mesh`，只有 `main` 一条分支。`out/`、`evidence/`、pcap、`*.i64`、apk、tar.gz
 在 `.gitignore` 里，提交前确认没有原厂二进制、证据或密钥混进来。
@@ -161,7 +160,7 @@ python tests/test_i18n.py        # 12 项：覆盖率、格式符、菜单标题
 
 **它怎么到设备上**：`luci.mk` 把 `po/<lang>/` 编成独立的包 `luci-i18n-<app>-<lang>`，文件落到
 `/usr/lib/lua/luci/i18n/zte-mesh.zh-cn.lmo`；`zh_Hans` 经 `LUCI_LC_ALIAS` 映射成 `zh-cn`。装应用包**不会**带上它——
-`build-apk.yml` 因此单独编译它，并断言四个 apk 都在。页面从 `/cgi-bin/luci/admin/translations/<lang>` 拿到所有
+`build-apk.yml` 因此单独编译它，并断言只产出一个翻译包。页面从 `/cgi-bin/luci/admin/translations/<lang>` 拿到所有
 `<lang>.lmo` 拼成的 JS，`cbi.js` 的 `_()` 查的就是它——所以"源码里有译文"和"设备上有 lmo"是两件事，缺一件页面就是英文。
 
 手工装到运行中的设备（实验室的路由器是拷文件而不是装包）：
@@ -254,7 +253,7 @@ init 依次找 `/usr/lib/zte-mesh/root/{,usr/bin/,bin/}qemu-arm-static` 三处�
 三条出路，按推荐顺序：
 
 1. **刷带 `CONFIG_COMPAT=y` 的固件**——真机唯一干净的解法：arm64 内核开了 COMPAT 就能原生跑 ARM32，不需要模拟器，
-   `ZTE_MESH_EMULATED_LAB` 也不会被设置（少了两条仿真专用路径）。配置在 `.github/workflows/build-firmware.yml`。
+   `ZTE_MESH_EMULATED_LAB` 也不会被设置（少了两条仿真专用路径）。选项加在自己 target 的 `config-6.x` / `config-7.x` 里（原来那个 build-firmware.yml 已移除）。
 2. **手工放一个模拟器**——实验室和临时验证用，取**与设备同架构**的一份：
 
    ```sh
