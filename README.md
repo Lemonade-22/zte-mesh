@@ -227,3 +227,11 @@ make package/feeds/zte_mesh/zte-mesh/compile \
 [ARCHITECTURE](https://github.com/cnjn/zte-mesh/blob/main/docs/ARCHITECTURE.md) ·
 [DEVELOPMENT](https://github.com/cnjn/zte-mesh/blob/main/docs/DEVELOPMENT.md) ·
 [FEATURE_STATUS](https://github.com/cnjn/zte-mesh/blob/main/docs/FEATURE_STATUS.md)
+
+---
+
+<p align="center">
+  <img src="docs/assets/fatfish.jpg" width="320" alt="吃白饭的蓝色大肥鱼">
+</p>
+
+<p align="center">本项目由大肥鱼全权修改，爆炸概不负责</p>
