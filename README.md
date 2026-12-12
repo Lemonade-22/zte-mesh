@@ -1,7 +1,4 @@
-<table><tr>
-<td>原项目Readme →</td>
-<td><a href="https://github.com/cnjn/zte-mesh#readme"><img src="https://img.shields.io/badge/README-CNJN%2FZTE--MESH-2f81f7?style=for-the-badge&logo=github&logoColor=white" alt="README"></a></td>
-</tr></table>
+[![README](https://img.shields.io/badge/README-CNJN%2FZTE--MESH-2f81f7?style=for-the-badge&logo=github&logoColor=white)](https://github.com/cnjn/zte-mesh#readme)
 
 # zte-mesh
 
