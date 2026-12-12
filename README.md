@@ -1,88 +1,229 @@
-# sr1010-mesh：SR1010 上用原厂 multiapd 当 mesh 主控（AC）
+[![上游 README](https://img.shields.io/badge/README-cnjn%2Fzte--mesh-2f81f7?style=for-the-badge&logo=github&logoColor=white)](https://github.com/cnjn/zte-mesh#readme)
 
-SR1010 刷 OpenWrt/ImmortalWrt（有线网关，没有 Wi-Fi）以后，继续管理保留原厂固件的中兴子路由（测试机 ZXHN Z506）。做法是把原厂
-ARM32 `multiapd` 当控制器跑在私有沙箱里，周围用数据库行、两个 CM 函数的替身和一个服务配置文件指挥它，**不重写 mesh 协议**。
+# zte-mesh（Lemonade-22 fork）
 
-## 三种角色（`zte_mesh.main.mesh_role`）
+把原厂 `multiapd` 装进私有沙箱、当普通 OpenWrt 包来用，让刷了 ImmortalWrt 的机器能给中兴原厂子路由下发 Wi-Fi 配置。
 
-| 角色 | 作用 |
-|---|---|
-| `master`（默认） | 只当主控：把 Wi-Fi 档案下发给子路由，**本机无线完全不动**。SR1010 这类有线网关就是这种 |
-| `main` | 主控 + 自己发 Wi-Fi：同一份档案既下发，也落到本机 `/etc/config/wireless`。即原厂的"主路由 / 自适应"，线上仍发 `mesh.role=auto`，旧值 `auto` 同义 |
-| `slave` | 本机当子节点：收 M2 并把名称/密码/加密写到本机；`backhaul=multi_ap` 时把隐藏回程落成 4 地址 BSS。需要完整 `wpad`，真机数据还没有（[AGENT_PROBE](docs/research/AGENT_PROBE.md) 第 11 节） |
+**这个仓库是 [cnjn/zte-mesh](https://github.com/cnjn/zte-mesh) 的 fork。**
+协议实现、沙箱原理、原厂数据库逆向、各功能项的实测记录都在上游，那些文档仍然是唯一权威，请先读上游的 README 和 `docs/`。
 
-## 兼容范围
+本 README 只写 fork 之后加的东西：**多平台打包、各平台的编译期要求、各平台的安装方法**。
 
-设计上不绑定型号：主控可以是任意刷 OpenWrt/ImmortalWrt 的设备，子节点可以是中兴原厂固件的路由器，也可以是另一台 OpenWrt 路由器。
-但**实际打包出来的只有 aarch64 目标**（由 launcher 包的 `PKGARCH` 决定，现分 `-a53` / `-aarch64` / `-x86` 三种），其他架构要自己把 `qemu-arm-static`
-放进私有根，让原厂 32 位 ARM 程序跑起来（见下面"启用前"那段与 [DEVELOPMENT](docs/DEVELOPMENT.md) 第 11 节）。
+---
 
-端到端组网目前**只用非中兴设备做过**：主控是 x86_64 虚拟机，子节点是小米 AX3600 刷 ImmortalWrt（有线回程）。中兴 Z506 只做过
-主控侧联调（入网、SSID/密码、多 BSS、BeaconInterval、ACL、节点动作等），没有用它跑过 `slave` 角色。
+## 一、已适配的平台
 
-## 当前状态
+四个包里只有 launcher 是机器码，必须按架构分开；另外三个是 `arch: all`，三个平台通用。
 
-**功能总账只有一份**：[docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md)（逐项状态与证据、做不到的项、按难度排的推进顺序）。
-这里只留三条结论：
+| 平台 | OpenWrt target | 装哪个 launcher | 状态 |
+| --- | --- | --- | --- |
+| ZTE ZX279133（SR1010 / SR1010 MAX） | `zte/zx279133` | `zte-mesh-launcher-a53` | 包可编出；真机未验 |
+| MediaTek MT7986 / MT7981（Filogic 8x0） | `mediatek/filogic` | `zte-mesh-launcher-a53` | 包可编出；真机未验 |
+| Qualcomm IPQ6010 / IPQ8072 | `qualcommax/ipq60xx`、`ipq807x` | `zte-mesh-launcher-a53` | 包可编出；真机未验 |
+| Rockchip RK3399 / RK3588（大小核通用） | `rockchip/armv8` | `zte-mesh-launcher-aarch64` | 包可编出；真机未验 |
+| x86_64（盒子 / VM / 实验室） | `x86/64` | `zte-mesh-launcher-x86` | **已实测**（QEMU + 模拟器） |
 
-- 主控侧在真子路由 Z506（原厂固件）上验证通过：入网、SSID/密码/多 BSS、BeaconInterval、ACL、信道与功率、节点动作、定时窗口。
-- 子路由侧（本机当子节点）在两台实验机上打通有线回程，主控改 SSID 后子路由的空中名称跟着变。
-- 打包完成：`zte-mesh`（`arch: all`）、`zte-mesh-launcher-{a53,aarch64,x86}`（按架构，现编 `ns-run`/`mesh-search`）、`luci-app-zte-mesh`、
-  `luci-i18n-zte-mesh-zh-cn` 四个 apk，由 `build-apk.yml` **手动**触发构建。
+三条 launcher 包安装的文件路径完全一样（`/usr/libexec/zte-mesh/{ns-run,mesh-search}`），
+**互斥，只能装其中一个**，装错架构会在 `apk add` 阶段被 `Architecture` 字段拒绝。
 
-启用前先确认一件事：原厂 `multiapd` 是 **32 位 ARM** 程序，设备内核跑不了它就需要 `qemu-arm-static`，而这个模拟器**不在任何包里**，
-要手工放进私有根；arm64 设备刷 `CONFIG_COMPAT=y` 的固件即可原生运行。判定逻辑、三种出路和报错含义见
-[DEVELOPMENT](docs/DEVELOPMENT.md) 第 11.2 节。
+---
 
-没做或没验证：用已安装的包接真实子节点；LuCI 页面在浏览器里的效果；长时间稳定性；多个子节点；关主 SSID 的路径
-（`radioN.enabled=0`、定时 `scope=all`），后者会断开用户自己的 Wi-Fi。
+## 二、编译期要求
 
-## 目录
+### 2.1 内核选项（能原生跑 ARM32 的平台才需要）
 
-| 路径 | 内容 |
-|---|---|
-| 根目录 `*.c` `*.h` `*.def` `*.inc` | 沙箱启动器、服务、垫片和 preload 库、命令行工具（见 [ARCHITECTURE](docs/ARCHITECTURE.md)） |
-| 根目录 `*.py`、`build.sh` | 运行环境提取与审计、证据核对、实验室/设备测试脚本 |
-| `tests/` | 主机测试（C 编解码、Python、init/rpcd 的 shell 测试、LuCI 的 JS 测试） |
-| `openwrt/` | OpenWrt 包：`zte-mesh`、`zte-mesh-launcher-{a53,aarch64,x86}`、`luci-app-zte-mesh`，以及 `make-runtime.py` |
-| `tools/build/`、`tools/capture/`、`tools/child/`、`tools/probe/` | 构建容器与打包、抓包重放、子路由 telnet、静态分析 |
-| `docs/` | 文档（索引见下） |
-| `out/`、`evidence/` | 构建产物与实验证据，含原厂二进制，**不入库** |
+原厂 `multiapd` 是 **ELF32 ARM**（`e_machine 0x28`，解释器 `/lib/ld-linux.so.3`）。
+arm64 内核要原生执行它，必须满足：
 
-原厂固件镜像不在这里：`prepare.py` 默认读 `../zx279133/vendor-reference/2b5/rootfs.jffs2`，可用 `SR1010_VENDOR_ROOTFS` 指定。
-
-## 快速开始（在 mac 上）
-
-```sh
-orbctl start                                   # Docker（OrbStack）默认不运行
-sh build.sh                                    # 提取运行环境、审计、编译、主机测试、离线加载测试
-sh tools/build/container-make.sh test-host     # 只跑主机测试；改某个产物：container-make.sh db-engine-probe
-sh tools/build/runtime.sh svctest              # 实验室 tmpfs 运行包 out/zte-mesh-svctest.tar.gz
-python3 dev-service-smoke.py --no-attach --seconds 24   # 路由器上完全私有地跑一次服务（不接 LAN）
-sh tools/build/runtime.sh install              # 包用的运行包 openwrt/zte-mesh/zte-mesh-runtime.tar.gz（随仓库提交）
+```
+CONFIG_COMPAT=y
+CONFIG_COMPAT_32BIT_TIME=y
+CONFIG_SYSVIPC=y
+CONFIG_PACKET=y
 ```
 
-包的构建、真子节点测试的规矩和命令、分支与产物托管见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
+| 平台 | 现状 |
+| --- | --- |
+| `zte/zx279133` | 上游 `config-7.3` **已经全带**，不用改 |
+| `mediatek/filogic`、`qualcommax/*`、`rockchip/armv8` | generic 里是 `# CONFIG_COMPAT is not set`，**要在该 target 的 `config-6.x`/`config-7.x` 里自己加** |
 
-## 文档
+`CONFIG_COMPAT_32BIT_TIME` 不能省：缺了它 32 位 futex 走 time32 变体返回 `ENOSYS`，
+glibc 直接 `abort()`，现象是服务不停重启、日志里 `exit_code: 134`。
 
-| 文档 | 内容 |
-|---|---|
-| [ARCHITECTURE](docs/ARCHITECTURE.md) | 原理、运行时结构、源文件职责、固件来源与哈希、ABI 与沙箱约束、为什么选这条路线 |
-| [DEVELOPMENT](docs/DEVELOPMENT.md) | 机器与连接、构建、打包、跑控制器、测试、真机守则、踩过的坑、ARM32 宿主件、**ARM32 模拟器不入包的原因与手工放置** |
-| [SERVICE](docs/SERVICE.md) | 服务模式：配置文件、热更新、守护进程重启、节点动作、UCI/LuCI 映射 |
-| [REAL_CHILD](docs/REAL_CHILD.md) | 真子路由联调：入网门槛、**服务配置语法**、各功能验证记录、风险 |
-| [FINDINGS](docs/FINDINGS.md) | 逆向与真机发现：角色选举、自组网 V2、`VersionMode`、`CurHop`、ACL 等 |
-| [CONTROLLER_CAPABILITIES](docs/CONTROLLER_CAPABILITIES.md) | 原厂控制器能下发什么、Z506 实际支持什么、本项目覆盖了什么 |
-| [FEATURE_STATUS](docs/FEATURE_STATUS.md) | **功能总账**：状态与证据、做不到的项、推进顺序 |
-| [research/](docs/research/) | 原厂对照研究（存档）：`FEATURE_MAP`、`GAP_ANALYSIS`、`REPLAY_RESULTS`、`AGENT_PROBE`、`E2633_FIRMWARE` |
-| [milestones/](docs/milestones/) | 早期里程碑 B.1–B.3.3 的验收记录（存档） |
-| [tools/README.md](tools/README.md) | 各个脚本 |
+### 2.2 用户态依赖
 
-`docs/research/` 与 `docs/milestones/` 是**证据存档**，按时间保留原始记录、不随结论更新；结论以上面八份为准。
+已经在 `zte-mesh-launcher-*` 的 `DEPENDS` 里声明，编固件时会自动选中：
 
-## 约定
+```
++zte-mesh
++ip-full
++kmod-veth
++kmod-sched-core
+```
 
-- 仓库里不放任何密码和密钥。子路由 telnet 口令只从环境变量 `ZTE_TN_PASS` 读；服务配置里的 Wi-Fi 密钥只写进 0600 临时文件，用完删除。
-- `evidence/` 和 `out/` 里有原厂二进制、WSC 材料和原厂整库，不入库，不外传。
-- 原厂程序和库带旧 OpenSSL，产物只用于私有工程验证；对外分发前要另外处理安全维护、最小权限和二进制再分发许可。
+其中 `kmod-veth` 是硬需求——沙箱的私有线路是一对 veth，缺了 launcher 会以 `errno=2` 退出。
+
+**注意**：`kmod-*` 的 apk 带内核 vermagic，和内核版本绑定。所以这些包只能配**同一次编译产出**的固件用，
+不能跨内核版本混装。
+
+### 2.3 翻译：只出中文
+
+`openwrt/luci-app-zte-mesh/po/` 下只有 `zh_Hans/zte-mesh.po`，构建时只选：
+
+```
+CONFIG_LUCI_LANG_zh_Hans=y
+```
+
+因此只会产出 `luci-i18n-zte-mesh-zh-cn` 一个翻译包，不会有其它语言。
+要让界面默认中文，装完后：
+
+```sh
+uci set luci.main.lang='zh_cn'
+uci commit luci
+```
+
+### 2.4 x86_64 的特殊要求：自带 ARM 模拟器
+
+x86_64 内核**永远不能**执行 ARM32，这不是配置问题。`ns-run`、`mesh-search` 本身是 x86_64，
+能跑；它们 exec 的原厂 `multiapd` 需要一个模拟器，放在私有根内部：
+
+```sh
+# 取一份与设备同架构（x86_64）的 qemu
+apt-get download qemu-user-static && dpkg-deb -x qemu-user-static_*.deb /tmp/q
+scp /tmp/q/usr/bin/qemu-arm-static root@<设备>:/usr/lib/zte-mesh/root/qemu-arm-static
+ssh root@<设备> chmod 755 /usr/lib/zte-mesh/root/qemu-arm-static
+```
+
+**这个文件不在任何包里**，是上游的明确取舍（体积、必须与宿主架构匹配、`arch: all` 覆盖不了两种设备）。
+不放的话服务会以 `execv errno=8 (ENOEXEC)` 退出，日志里会写清楚该放哪里。
+
+---
+
+## 三、安装
+
+### 3.1 通用前提
+
+原厂固件和多数 snapshot 镜像**没有配软件源**（`/etc/apk/repositories` 不存在），
+所以按名字 `apk add zte-mesh` 是下不动的，只能本地文件安装：
+
+```sh
+scp zte-mesh-*.apk zte-mesh-launcher-*.apk luci-app-zte-mesh-*.apk luci-i18n-zte-mesh-zh-cn-*.apk root@<设备>:/tmp/
+```
+
+安装顺序（`zte-mesh` 提供运行环境和 init，launcher 提供二进制，luci 只提供界面）：
+
+```sh
+ssh root@<设备> '
+  apk add --allow-untrusted /tmp/zte-mesh-*.apk
+  apk add --allow-untrusted /tmp/zte-mesh-launcher-*.apk
+  apk add --allow-untrusted /tmp/luci-app-zte-mesh-*.apk
+  apk add --allow-untrusted /tmp/luci-i18n-zte-mesh-zh-cn-*.apk
+'
+```
+
+> 通配符会同时匹配到多个文件时请写全名。`--allow-untrusted` 是因为本地包没有签名。
+
+### 3.2 ARM 平台（ZX279133 / Filogic / IPQ / RK3399 / RK3588）
+
+装对应架构的 launcher，然后：
+
+```sh
+/etc/init.d/zte-mesh enable
+/etc/init.d/zte-mesh start
+sleep 8
+cat /run/zte-mesh/state.json          # running 应为 true，daemon_restarts 应为 0
+logread | grep -E 'ns-run|ZTE_DB_SANDBOX' | tail -20
+```
+
+判定走的是原生还是模拟：
+
+```sh
+logread | grep 'ZTE_DB_SANDBOX emulator='   # 有这行=在用模拟器；没有=原生
+```
+
+内核没开 `CONFIG_COMPAT` 时会看到 `execv errno=8`，回去看 2.1。
+
+### 3.3 x86_64 平台
+
+先按 2.4 放好 `qemu-arm-static`，再按 3.2 的步骤。启动后 `ps` 里应该能看到两个
+`qemu-arm-static` 进程（probe 和 daemon 各一个），这是正常的。
+
+### 3.4 装完看界面
+
+LuCI → **网络 → 中兴组网**（`admin/network/zte-mesh`）。
+界面的表格和状态胶囊按主题规范画，vantage / argon / footstrap 都适配过。
+
+---
+
+## 四、构建
+
+### 4.1 用 CI（推荐）
+
+`.github/workflows/build-apk-matrix.yml` 用官方 SDK 一次出齐三种架构，
+在 Actions 页面手动触发，或推送 `openwrt/**` 时自动跑。产物是每个架构一个 artifact，
+内含四个 apk 加 `sha256sums.txt`。
+
+### 4.2 本地
+
+```sh
+# 在 ImmortalWrt 源码树里把本仓库的 openwrt/ 当一个 feed
+echo "src-link zte_mesh /path/to/zte-mesh/openwrt" >> feeds.conf.default
+./scripts/feeds update -a && ./scripts/feeds install -a
+
+# 三选一，按目标架构
+CONFIG_PACKAGE_zte-mesh=m
+CONFIG_PACKAGE_zte-mesh-launcher-a53=m      # 或 -aarch64 / -x86
+CONFIG_PACKAGE_luci-app-zte-mesh=m
+CONFIG_LUCI_LANG_zh_Hans=y
+
+make defconfig
+make package/feeds/zte_mesh/zte-mesh/compile \
+     package/feeds/zte_mesh/zte-mesh-launcher-a53/compile \
+     package/feeds/zte_mesh/luci-app-zte-mesh/compile
+```
+
+### 4.3 产物
+
+| 文件 | arch |
+| --- | --- |
+| `zte-mesh-0.1.0-r10.apk` | all |
+| `zte-mesh-launcher-a53-0.1.0-r1.apk` | aarch64_cortex-a53 |
+| `zte-mesh-launcher-aarch64-0.1.0-r1.apk` | aarch64_generic |
+| `zte-mesh-launcher-x86-0.1.0-r1.apk` | x86_64 |
+| `luci-app-zte-mesh-0.1.0-r7.apk` | all |
+| `luci-i18n-zte-mesh-zh-cn-*.apk` | all |
+
+---
+
+## 五、这个 fork 与上游的差异
+
+| 改动 | 说明 |
+| --- | --- |
+| launcher 拆成三个包 | 上游只有一个 `zte-mesh-launcher`，`PKGARCH` 写死 `aarch64_cortex-a53`；拆成 `-a53` / `-aarch64` / `-x86`，并去掉 `@(TARGET_zte\|\|TARGET_qualcommax)` 这个构建期门控 |
+| LuCI 状态表重画 | 表格直接挂 `.cbi-section`、标签格用 `.td`（不是 `.th`）、状态胶囊改用自有类 + 主题变量回退，去掉内联十六进制 |
+| 中文翻译 | 只保留 `zh_Hans`，只产出 `luci-i18n-zte-mesh-zh-cn` |
+| 多架构 CI | 新增 `.github/workflows/build-apk-matrix.yml` |
+
+---
+
+## 六、验证状态
+
+**已实测**
+- x86_64（ImmortalWrt SNAPSHOT，QEMU）：四件包装上后服务起得来，
+  `state.json` 里 `running: true`、`daemon_restarts: 0`，沙箱与模拟器日志符合预期
+- 界面在 vantage / argon / footstrap 三个主题下均无横向溢出、表格末行与卡片底对齐
+
+**有风险**
+- `kmod-veth` 等内核模块依赖把包锁死在同一内核版本上，跨固件不能复用
+- ARM 平台只验证到"包能编出来"，没有真机跑过
+
+**未验证**
+- ZX279133 / Filogic / IPQ / Rockchip 上的端到端组网
+- `apk add` 在真机上解 `kmod-veth` 依赖的完整链路（实验室那台是手工放的二进制，没走包管理）
+
+---
+
+上游文档：[README](https://github.com/cnjn/zte-mesh#readme) ·
+[ARCHITECTURE](https://github.com/cnjn/zte-mesh/blob/main/docs/ARCHITECTURE.md) ·
+[DEVELOPMENT](https://github.com/cnjn/zte-mesh/blob/main/docs/DEVELOPMENT.md) ·
+[FEATURE_STATUS](https://github.com/cnjn/zte-mesh/blob/main/docs/FEATURE_STATUS.md)
