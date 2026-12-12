@@ -432,7 +432,7 @@ return view.extend({
 				if (value !== 'none') return true;
 				if (fieldValue(this.map, section_id, 'ft_roam') !== '1') return true;
 
-				return _('802.11r is enabled, so this network cannot be open. Turn 802.11r off first, or pick a WPA2/WPA3 mode.');
+				return _('802.11r 已启用，所以这个网络不能是开放的。请先关闭 802.11r，或选择 WPA2/WPA3 加密。');
 			};
 
 			o = s.taboption('wifi', form.Value, id + '_beacon_interval', _('%s beacon interval (ms)').format(label));
@@ -486,9 +486,32 @@ return view.extend({
 				var has_other = (ov != null && ov !== '');
 
 				if (has != has_other)
-					return _('Fill in both bands or clear both: a half-filled pair makes the service refuse to start.');
+					return _('两个频段要么都填，要么都清空：只填一半会让服务拒绝启动。');
 
 				return true;
+			};
+		};
+
+		/* LuCI deletes an optional option whose form value is empty, and that is how
+		 * band_steer_rssi_24g kept vanishing from /etc/config/zte_mesh after "Save &
+		 * apply" -- the field showed the stored value, the save still removed it.
+		 * Writing explicitly removes the ambiguity: a half-filled pair keeps the pair
+		 * (the empty side takes the factory default), and only clearing both sides
+		 * actually removes them. */
+		var pairWrite = function(partner, fallback) {
+			return function(section_id, value) {
+				var v = String(value == null ? '' : value).trim();
+				var found = this.map.lookupOption(partner, section_id);
+				var ov = (found && found.length)
+					? String(found[0].formvalue(section_id) || '').trim() : '';
+
+				if (v === '' && ov !== '')
+					v = fallback;
+
+				if (v === '')
+					uci.unset('zte_mesh', section_id, this.option);
+				else
+					uci.set('zte_mesh', section_id, this.option, v);
 			};
 		};
 
@@ -497,26 +520,34 @@ return view.extend({
 		o.default = '-60';
 		o.optional = true;
 		o.validate = paired('band_steer_rssi_5g');
-		o.description = _('-110 to -30 dBm, factory default -60. The controller\'s own decision threshold; set both bands or neither.');
+		o.rmempty = false;
+		o.write = pairWrite('band_steer_rssi_5g', '-60');
+		o.description = _('-110 到 -30 dBm，出厂默认 -60。这是主控自己的判断阈值；两个频段要么都填，要么都不填。');
 		o = s.taboption('policy', form.Value, 'band_steer_rssi_5g', _('Band steering threshold, 5 GHz (dBm)'));
 		o.datatype = 'range(-110,-30)';
 		o.default = '-110';
 		o.optional = true;
 		o.validate = paired('band_steer_rssi_24g');
-		o.description = _('-110 to -30 dBm, factory default -110. Set both bands or neither.');
+		o.rmempty = false;
+		o.write = pairWrite('band_steer_rssi_24g', '-110');
+		o.description = _('-110 到 -30 dBm，出厂默认 -110。两个频段要么都填，要么都不填。');
 
 		o = s.taboption('policy', form.Value, 'roam_rssi_24g', _('Roaming threshold, 2.4 GHz (dBm)'));
 		o.datatype = 'range(-110,-30)';
 		o.default = '-60';
 		o.optional = true;
 		o.validate = paired('roam_rssi_5g');
-		o.description = _('-110 to -30 dBm, factory default -60. A device weaker than this is moved to a better router. Sent to the child routers; some models, the Z506 among them, ignore it. Set both bands or neither.');
+		o.rmempty = false;
+		o.write = pairWrite('roam_rssi_5g', '-60');
+		o.description = _('-110 到 -30 dBm，出厂默认 -60。弱于这个值的设备会被转到更好的路由器。这个值发给子路由，部分型号（包括 Z506）会忽略。两个频段要么都填，要么都不填。');
 		o = s.taboption('policy', form.Value, 'roam_rssi_5g', _('Roaming threshold, 5 GHz (dBm)'));
 		o.datatype = 'range(-110,-30)';
 		o.default = '-70';
 		o.optional = true;
 		o.validate = paired('roam_rssi_24g');
-		o.description = _('-110 to -30 dBm, factory default -70. Set both bands or neither.');
+		o.rmempty = false;
+		o.write = pairWrite('roam_rssi_24g', '-70');
+		o.description = _('-110 到 -30 dBm，出厂默认 -70。两个频段要么都填，要么都不填。');
 
 		o = s.taboption('policy', form.Flag, 'roam_force', _('Force roaming on weak signal'));
 		o.optional = true;
@@ -527,10 +558,10 @@ return view.extend({
 		 * bss_transition onto the AP interfaces it configures. Both only give the
 		 * client information -- 11k neighbour reports, 11v a suggested BSS -- so
 		 * they are safe by default while roam_force above actually kicks. */
-		o = s.taboption('policy', form.Flag, 'kv_steer', _('802.11k/v-assisted roaming'));
+		o = s.taboption('policy', form.Flag, 'kv_steer', _('802.11k/v 辅助漫游'));
 		o.optional = true;
 		o.default = '1';
-		o.description = _('Publish 11k neighbour reports and 11v steering suggestions on this router\'s own AP interfaces, so capable clients can pick a better AP themselves. Default on. The ZTE child routers are not affected: the controller protocol carries no 11k/v settings.');
+		o.description = _('在本机自己的 AP 接口上发布 11k 邻居报告与 11v 引导建议，让支持的终端自己挑更好的 AP。默认开。不影响中兴子路由：控制器协议里没有 11k/v 设置。');
 
 		/* 802.11r and the Wi-Fi security mode are interlocked in both directions:
 		 * netifd refuses fast transition unless the BSS runs WPA2 or newer (ap.uc
@@ -555,10 +586,10 @@ return view.extend({
 			return value;
 		};
 
-		o = s.taboption('policy', form.Flag, 'ft_roam', _('802.11r fast transition'));
+		o = s.taboption('policy', form.Flag, 'ft_roam', _('802.11r 快速漫游'));
 		o.optional = true;
 		o.default = '0';
-		o.description = _('Let capable clients move between the APs of this mesh without redoing the full handshake, using this router\'s own radios. Default off: it changes how association works, and every AP must publish the same mobility domain. Needs WPA2-PSK, WPA2/WPA3 or WPA3; an open network cannot use it.');
+		o.description = _('让支持的终端在本机自己的无线之间漫游时不必重做完整握手。默认关：它改变了关联方式，而且每个 AP 必须发布同一个移动域。需要 WPA2-PSK、WPA2/WPA3 或 WPA3，开放网络不能用。');
 		o.validate = function(section_id, value) {
 			if (value !== '1') return true;
 
@@ -573,25 +604,25 @@ return view.extend({
 				var sec = fieldValue(this.map, section_id, 'wifi_' + bands[i] + '_security');
 
 				if (sec && !ftSecurityOk(sec))
-					return _('802.11r needs WPA2-PSK, WPA2/WPA3 or WPA3 on %s; change the security first, or turn 802.11r off.').format(bands[i] === '24g' ? '2.4 GHz' : '5 GHz');
+					return _('802.11r 需要 %s 使用 WPA2-PSK、WPA2/WPA3 或 WPA3；请先改加密方式，或关闭 802.11r。').format(bands[i] === '24g' ? '2.4 GHz' : '5 GHz');
 			}
 
 			return true;
 		};
 
-		o = s.taboption('policy', form.Value, 'ft_domain', _('Mobility domain'));
+		o = s.taboption('policy', form.Value, 'ft_domain', _('移动域（Mobility domain）'));
 		o.optional = true;
 		o.default = '4a57';
 		o.placeholder = '4a57';
 		o.depends('ft_roam', '1');
-		o.description = _('Four hex digits, the same on every AP of the mesh (default 4a57). A value that differs between APs makes clients fail fast transition repeatedly.');
+		o.description = _('四位十六进制，全 mesh 每个 AP 必须一致（默认 4a57）。各 AP 不一致会让终端反复快漫游失败。');
 		o.validate = function(section_id, value) {
 			var v = String(value == null ? '' : value).trim();
 
 			if (v === '') return true;
 			if (/^[0-9a-fA-F]{4}$/.test(v)) return true;
 
-			return _('Enter exactly four hexadecimal digits, for example 4a57.');
+			return _('请填四位十六进制，例如 4a57。');
 		};
 
 		var b = m.section(ReportingGridSection, 'zte_mesh_bss', _('Extra Wi-Fi networks'),
