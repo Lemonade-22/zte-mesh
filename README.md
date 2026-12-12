@@ -52,19 +52,29 @@ glibc 直接 `abort()`，现象是服务不停重启、日志里 `exit_code: 134
 
 ### 2.2 用户态依赖
 
-已经在 `zte-mesh-launcher-*` 的 `DEPENDS` 里声明，编固件时会自动选中：
+包自身只声明 `+zte-mesh +ip-full` 两个依赖（`zte-mesh-launcher-*` 的 `DEPENDS`）。
+
+下面三个是**运行时前置条件**，不写进 `DEPENDS`：
 
 ```
-+zte-mesh
-+ip-full
-+kmod-veth
-+kmod-sched-core
+ip-full             # 已经在 DEPENDS 里
+kmod-veth           # 沙箱私有线路是一对 veth，缺了 launcher 以 errno=2 退出
+kmod-sched-core     # 流量整形规则用
 ```
 
-其中 `kmod-veth` 是硬需求——沙箱的私有线路是一对 veth，缺了 launcher 会以 `errno=2` 退出。
+不写成依赖的原因有两条：
 
-**注意**：`kmod-*` 的 apk 带内核 vermagic，和内核版本绑定。所以这些包只能配**同一次编译产出**的固件用，
-不能跨内核版本混装。
+- 装的时候：`kmod-*` 带内核 vermagic，写进依赖等于把包锁死在某一次内核编译上，换个固件就装不进去；
+  而且目标设备普遍没有 apk 源，写进去也解析不到。
+- 编的时候：`+kmod-veth` 会把整个 kernel 包拖进构建图，连带 `linux-firmware` 和一串宿主库，
+  三个包的小活变成整份镜像编译。
+
+装之前自己确认这三个在：
+
+```sh
+apk info -e ip-full kmod-veth kmod-sched-core
+lsmod | grep -w veth
+```
 
 ### 2.3 翻译：只出中文
 

@@ -193,7 +193,10 @@ jobs:
             echo "=== $step ===" | tee -a "$LOG"
             make -j"$(nproc)" "$step" V=s >>"$LOG" 2>&1 || {
               echo "::error::$step failed"
-              tail -60 "$LOG"
+              # -j 并发下真正的错误不在日志末尾，先按关键字捞出来
+              grep -nE '\*\*\*|ERROR:|error:|No rule|cannot stat' "$LOG" | tail -25 || true
+              echo '--- last 40 lines ---'
+              tail -40 "$LOG"
               exit 1
             }
           done
@@ -207,8 +210,10 @@ jobs:
             echo "=== package/$pkg ===" | tee -a "$LOG"
             make -j"$(nproc)" "package/feeds/zte_mesh/$pkg/compile" V=s >>"$LOG" 2>&1 || {
               echo "::error::build failed: $pkg"
-              echo '--- last 60 lines ---'
-              tail -60 "$LOG"
+              echo '--- errors ---'
+              grep -nE '\*\*\*|ERROR:|error:|No rule|cannot stat' "$LOG" | tail -25 || true
+              echo '--- last 40 lines ---'
+              tail -40 "$LOG"
               exit 1
             }
           done

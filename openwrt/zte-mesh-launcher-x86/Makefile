@@ -48,11 +48,19 @@ define Package/zte-mesh-launcher-x86
   # boards that can exec it, and a gate would hide it on every target it is built
   # for (mediatek, rockchip, x86), which is exactly what it is here to serve.
   #
-  # +kmod-veth is a hard requirement, not a nicety: the private wire is a veth
-  # pair and without it the launcher stops with errno=2. The kmod dependencies are
-  # version-locked to the kernel the firmware was built with, which is why these
-  # packages are shipped per firmware build rather than from a shared feed.
-  DEPENDS:=+zte-mesh +ip-full +kmod-veth +kmod-sched-core
+  # +kmod-veth and +kmod-sched-core are deliberately NOT dependencies:
+  #
+  #   * at install time they pin the apk to one exact kernel build, so a package
+  #     built today refuses to install on tomorrow's firmware, and every device we
+  #     ship to has no package repository to fetch them from anyway;
+  #   * at build time they drag the whole kernel package in, together with
+  #     linux-firmware and a chain of host libraries, which turns a three-package
+  #     job into a full image build.
+  #
+  # They are hard runtime requirements (the private wire is a veth pair; without
+  # it the launcher stops with errno=2) and are listed as prerequisites in the
+  # README instead.
+  DEPENDS:=+zte-mesh +ip-full
   PKGARCH:=x86_64
 endef
 
