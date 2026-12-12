@@ -425,6 +425,16 @@ return view.extend({
 			if (five)
 				o.depends('wifi_dual_band_sync', '0');
 
+			/* The other half of the 802.11r interlock: an open network cannot carry a
+			 * fast transition, so switching to "None" while 802.11r is on is refused
+			 * instead of leaving a setting that silently does nothing. */
+			o.validate = function(section_id, value) {
+				if (value !== 'none') return true;
+				if (fieldValue(this.map, section_id, 'ft_roam') !== '1') return true;
+
+				return _('802.11r is enabled, so this network cannot be open. Turn 802.11r off first, or pick a WPA2/WPA3 mode.');
+			};
+
 			o = s.taboption('wifi', form.Value, id + '_beacon_interval', _('%s beacon interval (ms)').format(label));
 			o.datatype = 'range(20,1000)';
 			o.default = '100';
@@ -521,6 +531,68 @@ return view.extend({
 		o.optional = true;
 		o.default = '1';
 		o.description = _('Publish 11k neighbour reports and 11v steering suggestions on this router\'s own AP interfaces, so capable clients can pick a better AP themselves. Default on. The ZTE child routers are not affected: the controller protocol carries no 11k/v settings.');
+
+		/* 802.11r and the Wi-Fi security mode are interlocked in both directions:
+		 * netifd refuses fast transition unless the BSS runs WPA2 or newer (ap.uc
+		 * requires wpa >= 2 and a derivable key), so an open network or WPA1 cannot
+		 * work. Turning FT on with an incompatible mode is refused here rather than
+		 * silently doing nothing, and switching the mode to "None" while FT is on is
+		 * refused too. wlan-sync enforces the same rule on the device. */
+		var ftSecurityOk = function(value) {
+			return value === 'psk2' || value === 'psk-mixed' ||
+			       value === 'sae-mixed' || value === 'sae';
+		};
+
+		/* Reads a field's pending value, falling back to what is stored. Needed
+		 * because the security this depends on lives in another tab. */
+		var fieldValue = function(map, section_id, name) {
+			var found = map.lookupOption(name, section_id);
+			var value = (found && found.length) ? found[0].formvalue(section_id) : null;
+
+			if (value == null || value === '')
+				value = uci.get('zte_mesh', 'main', name);
+
+			return value;
+		};
+
+		o = s.taboption('policy', form.Flag, 'ft_roam', _('802.11r fast transition'));
+		o.optional = true;
+		o.default = '0';
+		o.description = _('Let capable clients move between the APs of this mesh without redoing the full handshake, using this router\'s own radios. Default off: it changes how association works, and every AP must publish the same mobility domain. Needs WPA2-PSK, WPA2/WPA3 or WPA3; an open network cannot use it.');
+		o.validate = function(section_id, value) {
+			if (value !== '1') return true;
+
+			var bands = [ '24g' ];
+
+			/* With the dual-band switch on, 5 GHz follows 2.4 GHz, so only the
+			 * 2.4 GHz value is on the air for both. */
+			if (fieldValue(this.map, section_id, 'wifi_dual_band_sync') === '0')
+				bands.push('5g');
+
+			for (var i = 0; i < bands.length; i++) {
+				var sec = fieldValue(this.map, section_id, 'wifi_' + bands[i] + '_security');
+
+				if (sec && !ftSecurityOk(sec))
+					return _('802.11r needs WPA2-PSK, WPA2/WPA3 or WPA3 on %s; change the security first, or turn 802.11r off.').format(bands[i] === '24g' ? '2.4 GHz' : '5 GHz');
+			}
+
+			return true;
+		};
+
+		o = s.taboption('policy', form.Value, 'ft_domain', _('Mobility domain'));
+		o.optional = true;
+		o.default = '4a57';
+		o.placeholder = '4a57';
+		o.depends('ft_roam', '1');
+		o.description = _('Four hex digits, the same on every AP of the mesh (default 4a57). A value that differs between APs makes clients fail fast transition repeatedly.');
+		o.validate = function(section_id, value) {
+			var v = String(value == null ? '' : value).trim();
+
+			if (v === '') return true;
+			if (/^[0-9a-fA-F]{4}$/.test(v)) return true;
+
+			return _('Enter exactly four hexadecimal digits, for example 4a57.');
+		};
 
 		var b = m.section(ReportingGridSection, 'zte_mesh_bss', _('Extra Wi-Fi networks'),
 			_('Guest, spare and hidden backhaul networks of the child routers. The slots of one band must be 1, 2, 3 in order without a gap: removing slot 1 while slot 2 exists is refused. Adding or removing a slot makes the child routers drop out of the topology for up to a minute; switching one on or off does not.'));
