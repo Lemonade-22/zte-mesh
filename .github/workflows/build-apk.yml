@@ -38,7 +38,7 @@ on:
       - '.github/workflows/build-apk.yml'
 
 permissions:
-  contents: read
+  contents: write    # release 要写；artifact 不需要
 
 env:
   SOURCE_REPO: VIKINGYFY/immortalwrt
@@ -81,8 +81,15 @@ jobs:
                  picked=$(printf '%s' "$ALL" | jq -c --arg l "$want" '[.[] | select(.label == $l)]') ;;
             *)   echo "::error::unknown arch '$want'"; exit 1 ;;
           esac
+          # 压成一行：$ALL 是多行 heredoc 原样，直接塞进 GITHUB_OUTPUT 会被
+          # 解析成 "Invalid format"，必须 jq -c 压平并用分隔符写法
+          picked=$(printf '%s' "$picked" | jq -c .)
           echo "building $(printf '%s' "$picked" | jq 'length') architecture(s): $want"
-          echo "matrix={\"include\":$picked}" >> "$GITHUB_OUTPUT"
+          {
+            echo "matrix<<MATRIX_EOF"
+            echo "{\"include\":$picked}"
+            echo "MATRIX_EOF"
+          } >> "$GITHUB_OUTPUT"
 
   build:
     name: ${{ matrix.label }} (${{ matrix.arch }})
@@ -258,3 +265,58 @@ jobs:
           name: build-log-${{ matrix.label }}
           path: build-${{ matrix.arch }}.log
           if-no-files-found: ignore
+
+  # 全部架构都成功才发 release；标题接上传时间后缀，tag 用同一时间戳（tag 不能带空格和分隔点）
+  release:
+    name: Publish release
+    needs: [ plan, build ]
+    if: ${{ needs.build.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download every architecture's packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: zte-mesh-apk-*
+          path: dist
+          merge-multiple: true
+
+      - name: Checksum what will be published
+        run: |
+          set -euo pipefail
+          ls -l dist
+          ( cd dist && sha256sum *.apk > sha256sums.txt && cat sha256sums.txt )
+
+      - name: Stamp the upload time
+        id: stamp
+        run: |
+          set -euo pipefail
+          stamp="$(TZ=Asia/Shanghai date +%Y%m%d-%H%M%S)"
+          echo "tag=apk-$stamp" >> "$GITHUB_OUTPUT"
+          echo "name=zte-mesh apk · $stamp" >> "$GITHUB_OUTPUT"
+
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.stamp.outputs.tag }}
+          name: ${{ steps.stamp.outputs.name }}
+          files: dist/*
+          fail_on_unmatched_files: true
+          body: |
+            由 `.github/workflows/build-apk.yml` 自动构建。
+
+            - 源树：`${{ env.SOURCE_REPO || 'VIKINGYFY/immortalwrt' }}@${{ env.SOURCE_BRANCH || 'owrt' }}`（`${{ needs.plan.outputs.head }}`）
+            - 架构：a53 = `aarch64_cortex-a53`，aarch64 = `aarch64_generic`，x86 = `x86_64`
+            - 翻译：只出 `luci-i18n-zte-mesh-zh-cn`
+
+            安装（固件没有软件源，只能本地文件装）：
+
+            ```sh
+            apk add --allow-untrusted zte-mesh-*.apk
+            apk add --allow-untrusted zte-mesh-launcher-<本机架构>*.apk
+            apk add --allow-untrusted luci-app-zte-mesh-*.apk
+            apk add --allow-untrusted luci-i18n-zte-mesh-zh-cn-*.apk
+            ```
+
+            x86_64 另需自备 `qemu-arm-static`（见 README 2.4）。
