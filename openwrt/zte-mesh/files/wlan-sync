@@ -168,6 +168,18 @@ ap_iface_of() {
 	return 1
 }
 
+# kv_mode -> "on" or "off". 802.11k/v steering for the AP interfaces this script owns.
+# Default is on: on a mesh the client is expected to move, and both halves only add
+# information the client may use -- they do not kick anybody by themselves.
+kv_mode() {
+	local value
+	value=$(uci -q get zte_mesh.main.kv_steer 2>/dev/null)
+	case "$value" in
+	0|no|off|false|disabled) echo off ;;
+	*) echo on ;;
+	esac
+}
+
 # set_opt SECTION OPTION VALUE -> 1 when the value had to be written
 set_opt() {
 	local section="$1" option="$2" value="$3" current
@@ -175,6 +187,27 @@ set_opt() {
 	[ "$current" = "$value" ] && return 1
 	uci -q set "wireless.$section.$option=$value"
 	changed
+	return 0
+}
+
+# apply_kv IFACE MODE -> write or clear the 802.11k/v options of one AP interface.
+#
+# netifd does the translation, not us: ap.uc maps uci `ieee80211k` onto hostapd's
+# rrm_neighbor_report *and* rrm_beacon_report (iface_rrm() defaults both from it), and
+# passes `bss_transition` straight through as 11v BTM. Neither is a kick: 11k hands the
+# client neighbour reports, 11v lets the AP suggest a better BSS. Deciding to leave is
+# still the client's call, which is why this is on by default and roam_force is not.
+apply_kv() {
+	local iface="$1" mode="$2" opt
+	if [ "$mode" = on ]; then
+		set_opt "$iface" ieee80211k 1
+		set_opt "$iface" bss_transition 1
+		return 0
+	fi
+	for opt in ieee80211k bss_transition; do
+		[ -n "$(uci -q get "wireless.$iface.$opt" 2>/dev/null)" ] &&
+			{ uci -q delete "wireless.$iface.$opt"; changed; }
+	done
 	return 0
 }
 
@@ -253,6 +286,7 @@ apply_plan() {
 	local iface device band enc is_backhaul
 	# Re-read on every pass: editing the UCI option takes effect on the next published plan, no restart.
 	BACKHAUL=$(backhaul_mode)
+	KV=$(kv_mode)
 	CHANGED=0
 	[ "$BACKHAUL" = multi_ap ] || clear_backhaul
 	rows=$(sed -n 's/^rows=//p' "$plan" | head -n 1)
@@ -304,7 +338,8 @@ apply_plan() {
 		# would not know this BSS carries the Multi-AP element.
 		[ "$BACKHAUL" = multi_ap ] && set_opt "$iface" multi_ap 1
 		apply_key "$iface" "$enc" "$key"
-		log "radio $radio ($band, $device.$iface): name set to ${#ssid} characters, security $enc, enabled $enabled"
+		apply_kv "$iface" "$KV"
+		log "radio $radio ($band, $device.$iface): name set to ${#ssid} characters, security $enc, enabled $enabled, k/v $KV"
 		mark_band "$band"
 	done
 	key=""

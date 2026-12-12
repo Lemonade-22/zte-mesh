@@ -513,6 +513,15 @@ return view.extend({
 		o.default = '0';
 		o.description = _('Kick devices that stay on a weak signal (factory default: off).');
 
+		/* 802.11k/v on this router's own radios: wlan-sync writes ieee80211k and
+		 * bss_transition onto the AP interfaces it configures. Both only give the
+		 * client information -- 11k neighbour reports, 11v a suggested BSS -- so
+		 * they are safe by default while roam_force above actually kicks. */
+		o = s.taboption('policy', form.Flag, 'kv_steer', _('802.11k/v-assisted roaming'));
+		o.optional = true;
+		o.default = '1';
+		o.description = _('Publish 11k neighbour reports and 11v steering suggestions on this router\'s own AP interfaces, so capable clients can pick a better AP themselves. Default on. The ZTE child routers are not affected: the controller protocol carries no 11k/v settings.');
+
 		var b = m.section(ReportingGridSection, 'zte_mesh_bss', _('Extra Wi-Fi networks'),
 			_('Guest, spare and hidden backhaul networks of the child routers. The slots of one band must be 1, 2, 3 in order without a gap: removing slot 1 while slot 2 exists is refused. Adding or removing a slot makes the child routers drop out of the topology for up to a minute; switching one on or off does not.'));
 		b.addremove = true;
