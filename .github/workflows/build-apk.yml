@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# 编 zte-mesh 的 apk。下拉选一种或全部三种架构。
+# 编 zte-mesh 的 apk。下拉选一种或全部三种架构，没有别的输入项。
 #
-# 源码树固定为 VIKINGYFY/immortalwrt 的 owrt 分支（snapshot），不再让人填版本：
-# 这套包的 kmod 依赖带内核 vermagic，必须和固件出自同一棵树，用官方 release 的
-# SDK 编出来的东西在自家固件上装不上。
+# 工具链固定取 ImmortalWrt 的 snapshot SDK（gcc-14.4.0 / musl，与
+# VIKINGYFY/immortalwrt@owrt 当前那条线一致）。用 SDK 而不是在源码树里编，理由：
 #
-# 因为架构不同，matrix 每次只跑一种：
+#   * 三个包都是 userspace。树内编会先编宿主工具和交叉工具链（30-45 分钟/架构），
+#     再被 defconfig 选中的设备自带 kmod-* 拖去编整颗内核，还得连带 linux-firmware
+#     和一串宿主库——那正是前几轮跑不下来的地方。
+#   * SDK 自带预编工具链，编包是分钟级。
+#
+# 因为 launcher 的 DEPENDS 里已经没有 kmod-*，SDK 的包索引里有没有内核模块不影响
+# 这三个包的产出，也不会有内核 vermagic 的绑定。
+#
+# 架构与目标：
 #
 #   a53      aarch64_cortex-a53   mediatek/filogic   ZX279133 / Filogic 8x0 / IPQ
 #   aarch64  aarch64_generic      rockchip/armv8    RK3399 / RK3588 等 64 位板
 #   x86      x86_64               x86/64            x86_64 盒子 / VM / 实验室
-#
-# zte-mesh、luci-app-zte-mesh、luci-i18n-zte-mesh-zh-cn 是 arch: all，三个平台
-# 内容相同，但仍各编一次：一次跑完，产物自洽。
 #
 # 翻译：只选 CONFIG_LUCI_LANG_zh_Hans，只会产出 luci-i18n-zte-mesh-zh-cn。
 name: Build APK
@@ -38,31 +42,17 @@ on:
       - '.github/workflows/build-apk.yml'
 
 permissions:
-  contents: write    # release 要写；artifact 不需要
+  contents: write    # release 需要写
 
 env:
-  SOURCE_REPO: VIKINGYFY/immortalwrt
-  SOURCE_BRANCH: owrt
+  SDK_BASE: https://downloads.immortalwrt.org/snapshots/targets
 
 jobs:
-  # 下拉选项 -> 矩阵。all 展开三条，具体某项只留一条。
   plan:
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.pick.outputs.matrix }}
-      head: ${{ steps.head.outputs.sha }}
     steps:
-      - id: head
-        name: Pin the source tree to its current head
-        run: |
-          set -euo pipefail
-          sha="$(gh api "repos/${SOURCE_REPO}/commits/${SOURCE_BRANCH}" --jq .sha)"
-          [ -n "$sha" ] || { echo "::error::cannot read ${SOURCE_REPO}@${SOURCE_BRANCH}"; exit 1; }
-          echo "source tree: ${SOURCE_REPO}@${SOURCE_BRANCH} = $sha"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-        env:
-          GH_TOKEN: ${{ github.token }}
-
       - id: pick
         name: Expand the arch selection
         run: |
@@ -70,9 +60,9 @@ jobs:
           want="${{ inputs.arch || 'all' }}"
           read -r -d '' ALL <<'JSON' || true
           [
-            {"label":"a53","arch":"aarch64_cortex-a53","target":"mediatek/filogic","tconf":"CONFIG_TARGET_mediatek=y\nCONFIG_TARGET_mediatek_filogic=y","launcher":"zte-mesh-launcher-a53"},
-            {"label":"aarch64","arch":"aarch64_generic","target":"rockchip/armv8","tconf":"CONFIG_TARGET_rockchip=y\nCONFIG_TARGET_rockchip_armv8=y","launcher":"zte-mesh-launcher-aarch64"},
-            {"label":"x86","arch":"x86_64","target":"x86/64","tconf":"CONFIG_TARGET_x86=y\nCONFIG_TARGET_x86_64=y","launcher":"zte-mesh-launcher-x86"}
+            {"label":"a53","arch":"aarch64_cortex-a53","target":"mediatek/filogic","launcher":"zte-mesh-launcher-a53"},
+            {"label":"aarch64","arch":"aarch64_generic","target":"rockchip/armv8","launcher":"zte-mesh-launcher-aarch64"},
+            {"label":"x86","arch":"x86_64","target":"x86/64","launcher":"zte-mesh-launcher-x86"}
           ]
           JSON
           case "$want" in
@@ -81,8 +71,7 @@ jobs:
                  picked=$(printf '%s' "$ALL" | jq -c --arg l "$want" '[.[] | select(.label == $l)]') ;;
             *)   echo "::error::unknown arch '$want'"; exit 1 ;;
           esac
-          # 压成一行：$ALL 是多行 heredoc 原样，直接塞进 GITHUB_OUTPUT 会被
-          # 解析成 "Invalid format"，必须 jq -c 压平并用分隔符写法
+          # $ALL 是多行 JSON，直接写进 GITHUB_OUTPUT 会被判 "Invalid format"
           picked=$(printf '%s' "$picked" | jq -c .)
           echo "building $(printf '%s' "$picked" | jq 'length') architecture(s): $want"
           {
@@ -95,7 +84,7 @@ jobs:
     name: ${{ matrix.label }} (${{ matrix.arch }})
     needs: plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -103,9 +92,7 @@ jobs:
     env:
       ARCH_NAME: ${{ matrix.arch }}
       TARGET: ${{ matrix.target }}
-      TCONF: ${{ matrix.tconf }}
       LAUNCHER: ${{ matrix.launcher }}
-      SOURCE_SHA: ${{ needs.plan.outputs.head }}
 
     steps:
       - name: Check out this repository
@@ -116,46 +103,34 @@ jobs:
       - name: Install host dependencies
         run: |
           sudo apt-get update -qq
-          # python3-distutils 在 ubuntu-24.04 已被移除，写进必装列表会让 apt 直接退出 100
-          # python3-pyelftools 是 target/linux/prereq 对 ARM64 目标的硬要求，缺了
-          # tools/install 会在 "Please install the Python3 elftools module" 处退出
+          # python3-distutils 在 ubuntu-24.04 已被移除，写进必装列表会让 apt 退出 100
           sudo apt-get install -y --no-install-recommends \
-            build-essential clang flex bison g++ gawk gcc-multilib g++-multilib \
-            gettext git libncurses-dev libssl-dev rsync unzip zlib1g-dev \
-            file wget ca-certificates jq zstd python3 \
-            python3-dev python3-setuptools python3-pyelftools swig
-          # 可选：svn 只有个别 feed 用得上，装不上不该让整个作业挂掉
-          sudo apt-get install -y --no-install-recommends subversion || true
+            build-essential zstd file wget ca-certificates python3 rsync unzip jq
           df -h /
 
-      - name: Check out the source tree
-        working-directory: ${{ runner.temp }}
+      - name: Resolve the snapshot SDK
         run: |
           set -euo pipefail
-          # 树很大，浅克隆够用；owrt 分支就是自家固件用的那条
-          git clone --depth 1 --branch "${SOURCE_BRANCH}" \
-            "https://github.com/${SOURCE_REPO}.git" openwrt
-          cd openwrt
-          actual="$(git rev-parse HEAD)"
-          echo "cloned $actual"
-          if [ "$actual" != "${SOURCE_SHA}" ]; then
-            echo "::warning::Plan saw ${SOURCE_SHA}, clone is $actual (upstream moved in between). Building the clone."
-            echo "SOURCE_SHA=$actual" >> "$GITHUB_ENV"
-          fi
+          index="${SDK_BASE}/${TARGET}/"
+          echo "index: $index"
+          listing=$(curl -fsSL --retry 3 "$index") || { echo "::error::cannot read $index"; exit 1; }
+          name=$(printf '%s' "$listing" | grep -oE 'immortalwrt-sdk[^"]*\.Linux-x86_64\.tar\.zst' | head -1)
+          [ -n "$name" ] || { echo "::error::no SDK tarball under $index"; exit 1; }
+          echo "SDK_URL=$index$name" >> "$GITHUB_ENV"
+          echo "resolved: $name"
 
-      - name: Cache the host tools and toolchain
-        uses: actions/cache@v4
-        with:
-          # 树头变了就失效：工具链只对同一棵树有意义
-          key: wrt-cc-${{ matrix.label }}-${{ env.SOURCE_SHA }}
-          path: |
-            ${{ runner.temp }}/openwrt/staging_dir/host
-            ${{ runner.temp }}/openwrt/staging_dir/hostpkg
-            ${{ runner.temp }}/openwrt/staging_dir/toolchain-*
-            ${{ runner.temp }}/openwrt/dl
+      - name: Unpack the SDK
+        run: |
+          set -euo pipefail
+          curl -fSL --retry 3 -o /tmp/sdk.tar.zst "$SDK_URL"
+          mkdir -p "$RUNNER_TEMP/sdk"
+          tar -I zstd -xf /tmp/sdk.tar.zst -C "$RUNNER_TEMP/sdk" --strip-components=1
+          test -x "$RUNNER_TEMP/sdk/scripts/feeds" || {
+            echo "::error::unexpected SDK layout"; ls -la "$RUNNER_TEMP/sdk"; exit 1; }
+          grep -E '^CONFIG_TARGET_(mediatek|rockchip|x86)' "$RUNNER_TEMP/sdk/.config" | head -4
 
       - name: Add this repository as a local feed
-        working-directory: ${{ runner.temp }}/openwrt
+        working-directory: ${{ runner.temp }}/sdk
         run: |
           set -euo pipefail
           echo "src-link zte_mesh $GITHUB_WORKSPACE/feed/openwrt" >> feeds.conf.default
@@ -167,10 +142,9 @@ jobs:
           ls -1 package/feeds/zte_mesh/
 
       - name: Configure
-        working-directory: ${{ runner.temp }}/openwrt
+        working-directory: ${{ runner.temp }}/sdk
         run: |
           set -euo pipefail
-          printf '%b\n' "$TCONF" > .config
           {
             echo "CONFIG_PACKAGE_zte-mesh=m"
             echo "CONFIG_PACKAGE_${LAUNCHER}=m"
@@ -178,56 +152,21 @@ jobs:
             echo "CONFIG_LUCI_LANG_zh_Hans=y"
           } >> .config
           make defconfig
-
-          # defconfig 会给目标挑一个默认设备，设备自带的 DEVICE_PACKAGES 里全是 kmod-*。
-          # 任何一个 kmod 进入构建图就意味着要先编整颗内核（否则报
-          # "No rule to make target .../linux-<ver>/.config"），而我们三个包都是
-          # userspace，一个内核模块也用不到。这里把它们全部关掉再 defconfig 一次。
-          {
-            grep -E '^CONFIG_PACKAGE_(kmod[-_]|gpio-button-hotplug|linux-firmware)' .config \
-              | sed -E 's/^([^=]+)=.*/# \1 is not set/'
-          } >> .config
-          make defconfig
-
-          echo '--- target ---'
-          grep -E '^CONFIG_TARGET_(mediatek|rockchip|x86)' .config | head -4
           echo '--- packages ---'
           grep -E 'CONFIG_PACKAGE_(zte-mesh|luci-app-zte-mesh)|CONFIG_LUCI_LANG' .config || true
-          if grep -qE '^CONFIG_PACKAGE_kmod-' .config; then
-            echo "::error::a kernel module is still selected; the builder would try to build the kernel"
-            grep -E '^CONFIG_PACKAGE_kmod-' .config | head -10
-            exit 1
-          fi
 
-      - name: Build host tools and toolchain
-        working-directory: ${{ runner.temp }}/openwrt
+      - name: Build the packages
+        working-directory: ${{ runner.temp }}/sdk
         run: |
           set -euo pipefail
           LOG="$GITHUB_WORKSPACE/build-${ARCH_NAME}.log"
           : > "$LOG"
-          for step in tools/install toolchain/install; do
-            echo "=== $step ===" | tee -a "$LOG"
-            make -j"$(nproc)" "$step" V=s >>"$LOG" 2>&1 || {
-              echo "::error::$step failed"
-              # -j 并发下真正的错误不在日志末尾，先按关键字捞出来
-              grep -nE '\*\*\*|ERROR:|error:|No rule|cannot stat' "$LOG" | tail -25 || true
-              echo '--- last 40 lines ---'
-              tail -40 "$LOG"
-              exit 1
-            }
-          done
-
-      - name: Build the packages
-        working-directory: ${{ runner.temp }}/openwrt
-        run: |
-          set -euo pipefail
-          LOG="$GITHUB_WORKSPACE/build-${ARCH_NAME}.log"
           for pkg in zte-mesh "$LAUNCHER" luci-app-zte-mesh; do
-            echo "=== package/$pkg ===" | tee -a "$LOG"
+            echo "=== package/feeds/zte_mesh/$pkg ===" | tee -a "$LOG"
             make -j"$(nproc)" "package/feeds/zte_mesh/$pkg/compile" V=s >>"$LOG" 2>&1 || {
               echo "::error::build failed: $pkg"
               echo '--- errors ---'
-              grep -nE '\*\*\*|ERROR:|error:|No rule|cannot stat' "$LOG" | tail -25 || true
+              grep -nE '\*\*\*|ERROR:|error:|No rule|cannot stat' "$LOG" | tail -20 || true
               echo '--- last 40 lines ---'
               tail -40 "$LOG"
               exit 1
@@ -239,7 +178,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          find "${{ runner.temp }}/openwrt/bin/packages" -name '*.apk' -exec cp -v {} dist/ \;
+          find "$RUNNER_TEMP/sdk/bin/packages" -name '*.apk' -exec cp -v {} dist/ \;
           [ "$(ls dist/*.apk | wc -l)" -gt 0 ] || { echo "::error::no apk produced"; exit 1; }
 
           echo '--- .PKGINFO ---'
@@ -271,11 +210,6 @@ jobs:
           echo "translation packages: $i18n (must be 1)"
           [ "$i18n" -eq 1 ] || { echo "::error::expected exactly one translation package"; exit 1; }
 
-          {
-            echo "source: ${SOURCE_REPO}@${SOURCE_BRANCH} ${SOURCE_SHA}"
-            echo "target: ${TARGET}"
-            sha256sum dist/*.apk 2>/dev/null || true
-          }
           ( cd dist && sha256sum *.apk > sha256sums.txt && cat sha256sums.txt )
 
       - name: Upload packages
@@ -293,7 +227,6 @@ jobs:
           path: build-${{ matrix.arch }}.log
           if-no-files-found: ignore
 
-  # 全部架构都成功才发 release；标题接上传时间后缀，tag 用同一时间戳（tag 不能带空格和分隔点）
   release:
     name: Publish release
     needs: [ plan, build ]
@@ -331,11 +264,11 @@ jobs:
           files: dist/*
           fail_on_unmatched_files: true
           body: |
-            由 `.github/workflows/build-apk.yml` 自动构建。
+            由 `.github/workflows/build-apk.yml` 自动构建，工具链取自 ImmortalWrt snapshot SDK。
 
-            - 源树：`${{ env.SOURCE_REPO || 'VIKINGYFY/immortalwrt' }}@${{ env.SOURCE_BRANCH || 'owrt' }}`（`${{ needs.plan.outputs.head }}`）
             - 架构：a53 = `aarch64_cortex-a53`，aarch64 = `aarch64_generic`，x86 = `x86_64`
             - 翻译：只出 `luci-i18n-zte-mesh-zh-cn`
+            - 包依赖：`zte-mesh` + `ip-full`；`kmod-veth` / `kmod-sched-core` 是运行时前置条件，需自行确认
 
             安装（固件没有软件源，只能本地文件装）：
 
