@@ -49,7 +49,14 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  SDK_BASE: https://downloads.immortalwrt.org/snapshots/targets
+  # Pinned on purpose. The snapshot tree is rebuilt continuously, and the apk it
+  # produced on 2026-12-13 no longer installs: `apk extract` on the device stops
+  # after 6 of 45 files with "file integrity error", while a package built from the
+  # same tree eight hours earlier extracts all 45. Nothing in the package changed
+  # apart from one shell script, so the packer output is what moved. A release keeps
+  # the toolchain and the apk writer fixed, which is what a package that must install
+  # on a running device needs.
+  SDK_BASE: https://downloads.immortalwrt.org/releases/25.12.2/targets
 
 jobs:
   plan:
